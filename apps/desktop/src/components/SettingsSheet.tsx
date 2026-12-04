@@ -110,12 +110,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </select>
           </div>
 
-          <div className="mv-setting" style={{ opacity: 0.55 }}>
+          <div className="mv-setting">
             <div>
-              <label htmlFor="mv-auto">Auto mode (coming soon)</label>
-              <small>Scheduled background cleanup is not yet active in this build.</small>
+              <label htmlFor="mv-auto">Scheduled weekly cleanup (opt-in)</label>
+              <small>
+                Weekly Recycle Bin cleanup for approved safe caches only (inactive in dry-run and demo mode).
+              </small>
             </div>
-            <input id="mv-auto" type="checkbox" checked={false} disabled onChange={onToggleAutoMode} />
+            <input id="mv-auto" type="checkbox" checked={autoMode} onChange={onToggleAutoMode} />
           </div>
 
           <div className="mv-setting">

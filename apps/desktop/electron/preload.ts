@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AgentConfig, EvaluationProgress, TrustedDeleteRequest } from '@mevore/core';
+import type {
+  AgentConfig,
+  EvaluationProgress,
+  ScheduledRoutineConfig,
+  TrustedDeleteRequest,
+} from '@mevore/core';
 
 contextBridge.exposeInMainWorld('mevoreApi', {
   isDemoMode: () => ipcRenderer.invoke('mevore:isDemo'),
@@ -33,6 +38,8 @@ contextBridge.exposeInMainWorld('mevoreApi', {
     ipcRenderer.invoke('mevore:uninstallStage1', appId, dryRun),
   uninstallStage2: (appId: string, leftoverIds: string[], dryRun?: boolean) =>
     ipcRenderer.invoke('mevore:uninstallStage2', appId, leftoverIds, dryRun),
+  setScheduledRoutine: (cfg: Partial<ScheduledRoutineConfig>, dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:setScheduledRoutine', cfg, dryRun),
   onTriggerScan: (cb: () => void) => {
     const listener = () => cb();
     ipcRenderer.on('mevore:trigger-scan', listener);

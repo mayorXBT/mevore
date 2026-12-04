@@ -21,12 +21,15 @@ import {
   revealInExplorer,
   runDismComponentCleanup,
   runElevatedDism,
+  runScheduledRoutineOnce,
   ScanSessionStore,
   scanTargets,
+  ScheduledRoutineTimer,
   terminateUserProcess,
   UninstallSessionStore,
   VerdictCache,
   type AgentConfig,
+  type ScheduledRoutineConfig,
   type TrustedDeleteRequest,
 } from '@mevore/core';
 
@@ -42,6 +45,13 @@ let latestFreeGbText = 'Checking disk...';
 const scanSession = new ScanSessionStore();
 const verdictCache = new VerdictCache();
 const uninstallSession = new UninstallSessionStore();
+const routineTimer = new ScheduledRoutineTimer();
+let routineConfig: ScheduledRoutineConfig = {
+  enabled: false,
+  cadence: 'weekly',
+  approvedCategories: ['temp', 'package_cache', 'shader_cache', 'thumbnails', 'crash_dumps'],
+};
+let currentDryRun = true;
 
 function getJournalPath(): string {
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -322,6 +332,46 @@ function registerIpc() {
       );
     }
   );
+
+  ipcMain.handle(
+    'mevore:setScheduledRoutine',
+    async (_event, cfg: Partial<ScheduledRoutineConfig>, dryRunFlag?: boolean) => {
+      if (typeof dryRunFlag === 'boolean') currentDryRun = dryRunFlag;
+      routineConfig = {
+        ...routineConfig,
+        ...cfg,
+        cadence: 'weekly',
+      };
+      routineTimer.stop();
+      if (routineConfig.enabled && !demoSession && !currentDryRun) {
+        routineTimer.start(async () => {
+          const env = getDefaultWindowsEnv();
+          await runScheduledRoutineOnce(
+            {
+              config: routineConfig,
+              dryRun: currentDryRun,
+              demo: Boolean(demoSession),
+              journalPath: getJournalPath(),
+              targets: buildDefaultWindowsTargets(env),
+            },
+            {
+              denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive },
+              onSummary: (summary) => {
+                if (summary.freedBytes > 0 && Notification.isSupported()) {
+                  const freedMb = (summary.freedBytes / 1024 ** 2).toFixed(1);
+                  new Notification({
+                    title: 'Mevore: Weekly safe cleanup finished',
+                    body: `Moved ${freedMb} MB of safe caches to the Recycle Bin.`,
+                  }).show();
+                }
+              },
+            }
+          );
+        });
+      }
+      return routineConfig;
+    }
+  );
 }
 
 app.whenReady().then(() => {
@@ -369,6 +419,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     watcher?.stop();
+    routineTimer.stop();
     app.quit();
   }
 });

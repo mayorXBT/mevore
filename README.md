@@ -22,11 +22,11 @@ Windows will tell you C: is full. It will not tell you that a chunk of that is n
 
 Mevore is a small Windows 10/11 desktop app that does the looking, then waits for you:
 
-- **Finds the usual suspects, plus the ones Disk Cleanup skips.** Temp files, Windows Update and Delivery Optimization caches, browser caches, package-manager caches, old Downloads, crash dumps, thumbnail caches, and old project build folders (`node_modules`, `.vs`, `target`, `dist`, and the like) under common project roots.
-- **Lets your AI CLI judge each item.** Pick Mock, Claude Code, Codex, or Gemini in Settings. The judge gets metadata only: path, size, age, and category. Never file contents. If it is unsure, the answer is no.
-- **Hands you a ticked checklist.** Items are grouped by category, with idle age, size, and a hover for the AI reason. Switch Safe, Balanced, or Aggressive. Nothing is removed until you confirm.
+- **Finds the usual suspects, plus the ones Disk Cleanup skips.** Temp files, Windows Update and Delivery Optimization caches, browser caches, GPU/game shader caches (NVIDIA, AMD, DirectX, Steam), package-manager caches (npm, pnpm, yarn, pip, uv, NuGet, Cargo, Gradle, Maven, Go, Winget, Chocolatey, Scoop), old Downloads, crash dumps, thumbnail caches, and old project build folders (`node_modules`, `.vs`, `target`, `dist`, and the like) across `C:` and secondary volumes.
+- **Lets your AI CLI judge each item concurrently.** Pick Mock, Claude Code, Codex, or Gemini in Settings. Evaluations run with bounded concurrency, in-memory verdict caching, streamed progress, and optional batch-JSON mode. Metadata only: path, size, age, and category. Never file contents. If it is unsure, the answer is no.
+- **Hands you a ticked checklist with recovery tools.** Items are grouped by category, with idle age, culprit lines, hover reasons, Reveal in File Explorer, and one-click Recycle Bin restore from the journal or toast. Switch Safe, Balanced, or Aggressive. Nothing is removed until you confirm.
 - **Shows Memory, CPU, and GPU gauges.** Click a gauge to open processes sorted by that metric, with a "safe to quit" hint. Force-quit is available for non-system processes.
-- **Clears safely.** Dry-run is on by default. Deletes go to the Recycle Bin unless you opt in to permanent delete. A hard denylist in code cannot be overridden by the AI, and the main process will only delete ids from the last scan.
+- **Clears safely.** Dry-run is on by default. Deletes go to the Recycle Bin unless you opt in to permanent delete. A hard denylist in code cannot be overridden by the AI, OneDrive cloud-only placeholders are excluded and never opened, on-demand UAC runs only for confirmed admin items, and the main process will only delete ids from the last scan after re-checking the activity guard.
 
 ## Install
 
@@ -60,7 +60,9 @@ Open **Settings** for:
 
 `Ctrl+K` opens the command palette. Search for scan, cleanup level, installed apps, the deletion journal, dry-run, theme, settings, WinSxS cleanup via DISM, an uninstall leftovers preview, or force-quit.
 
-Installed apps lists leftovers in AppData and a registry preview. That sheet is preview-only; it does not run the uninstaller yet.
+Installed apps offers a guided two-stage uninstall: Stage 1 launches the app's own registered uninstaller (non-protected apps only), and Stage 2 lets you confirm AppData folder leftovers to the Recycle Bin and `HKCU\Software\*` registry keys (always exporting a timestamped `.reg` backup to `%LOCALAPPDATA%\Mevore\backups\` first).
+
+For scripts and terminal workflows, `@mevore/core` also provides a strictly read-only headless CLI (`mevore --scan --plain` / `mevore --scan --json` / `--demo`). Opt-in weekly safe cleanup routines can be enabled in Settings for approved regeneratable caches only (Recycle Bin only, inactive in dry-run and demo mode).
 
 Every deletion attempt is appended to a local JSONL journal at `%LOCALAPPDATA%\Mevore\logs\deletion-journal.jsonl`.
 
