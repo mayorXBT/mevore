@@ -90,6 +90,8 @@ export const App: React.FC = () => {
   const [allowPermanentDelete, setAllowPermanentDelete] = useState(false);
   const [lowDiskThresholdGb, setLowDiskThresholdGb] = useState(40);
   const [autoMode, setAutoMode] = useState(false);
+  const [launchAtSignIn, setLaunchAtSignIn] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
 
   const [drives, setDrives] = useState<WindowsDriveInfo[]>([]);
   const [activeDrive, setActiveDrive] = useState<string>('C:\\');
@@ -154,13 +156,14 @@ export const App: React.FC = () => {
   );
 
   const refreshMeta = useCallback(async () => {
-    const [driveList, d, t, a, j, isDemo] = await Promise.all([
+    const [driveList, d, t, a, j, isDemo, startupEnabled] = await Promise.all([
       bridge.listDrives ? bridge.listDrives() : Promise.resolve([]),
       bridge.getDiskSpace(activeDrive),
       bridge.getTelemetry(),
       bridge.getInstalledApps(),
       bridge.getJournal(),
       bridge.isDemoMode ? bridge.isDemoMode() : Promise.resolve(false),
+      bridge.getLaunchAtSignIn ? bridge.getLaunchAtSignIn() : Promise.resolve(false),
     ]);
     setDrives(driveList);
     setDisk(d);
@@ -168,6 +171,7 @@ export const App: React.FC = () => {
     setApps(a);
     setJournal(j);
     setDemoMode(isDemo);
+    setLaunchAtSignIn(startupEnabled);
   }, [bridge, activeDrive]);
 
   const handleSelectDrive = useCallback(
@@ -1043,6 +1047,19 @@ export const App: React.FC = () => {
           onChangeThreshold={setLowDiskThresholdGb}
           autoMode={autoMode}
           onToggleAutoMode={() => setAutoMode((v) => !v)}
+          launchAtSignIn={launchAtSignIn}
+          onToggleLaunchAtSignIn={() => {
+            const next = !launchAtSignIn;
+            setLaunchAtSignIn(next);
+            void bridge.setLaunchAtSignIn?.(next);
+          }}
+          updateStatus={updateStatus}
+          onCheckUpdates={() => {
+            setUpdateStatus('Checking GitHub Releases...');
+            void bridge.checkUpdates?.().then((res) => {
+              if (res) setUpdateStatus(res.message);
+            });
+          }}
         />
 
         {uninstallPreview && (

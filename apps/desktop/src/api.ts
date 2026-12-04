@@ -11,6 +11,7 @@ import type {
   ShellActionResult,
   SystemTelemetry,
   TrustedDeleteRequest,
+  VersionCheckResult,
   WindowsDriveInfo,
 } from '@mevore/core';
 
@@ -38,6 +39,9 @@ export interface MevoreBridge {
     deletedAtIso?: string;
     dryRun?: boolean;
   }): Promise<ShellActionResult>;
+  getLaunchAtSignIn?(): Promise<boolean>;
+  setLaunchAtSignIn?(enabled: boolean): Promise<boolean>;
+  checkUpdates?(): Promise<VersionCheckResult>;
   onTriggerScan(cb: () => void): () => void;
 }
 
@@ -523,6 +527,22 @@ const previewBridge: MevoreBridge = {
       reason,
     });
     return { ok: true, simulated: true, reason };
+  },
+  async getLaunchAtSignIn() {
+    return false;
+  },
+  async setLaunchAtSignIn(enabled) {
+    return enabled;
+  },
+  async checkUpdates() {
+    return {
+      ok: true,
+      currentVersion: '0.1.0',
+      latestVersion: '0.1.0',
+      updateAvailable: false,
+      releaseUrl: null,
+      message: 'Preview: running v0.1.0 (consent-only check; no downloads).',
+    };
   },
   onTriggerScan() {
     return () => {};

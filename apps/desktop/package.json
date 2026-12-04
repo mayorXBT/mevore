@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "vite build && tsc -p tsconfig.electron.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "start": "npm run build && electron ."
+    "start": "npm run build && electron .",
+    "pack:win": "npm run build && npx --yes electron-builder@25.1.8 --config electron-builder.yml --win nsis portable",
+    "pack:msix": "npm run build && npx --yes electron-builder@25.1.8 --config electron-builder.yml --win appx"
   },
   "dependencies": {
     "@mevore/core": "0.1.0",

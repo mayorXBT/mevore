@@ -16,6 +16,10 @@ interface SettingsSheetProps {
   onChangeThreshold: (gb: number) => void;
   autoMode: boolean;
   onToggleAutoMode: () => void;
+  launchAtSignIn?: boolean;
+  onToggleLaunchAtSignIn?: () => void;
+  updateStatus?: string | null;
+  onCheckUpdates?: () => void;
 }
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
@@ -33,6 +37,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onChangeThreshold,
   autoMode,
   onToggleAutoMode,
+  launchAtSignIn = false,
+  onToggleLaunchAtSignIn,
+  updateStatus,
+  onCheckUpdates,
 }) => {
   if (!open) return null;
 
@@ -124,6 +132,33 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               <option value="dark">Dark</option>
             </select>
           </div>
+
+          {onToggleLaunchAtSignIn && (
+            <div className="mv-setting">
+              <div>
+                <label htmlFor="mv-startup">Launch at sign-in</label>
+                <small>Start Mevore in the system tray when you sign in to Windows.</small>
+              </div>
+              <input
+                id="mv-startup"
+                type="checkbox"
+                checked={launchAtSignIn}
+                onChange={onToggleLaunchAtSignIn}
+              />
+            </div>
+          )}
+
+          {onCheckUpdates && (
+            <div className="mv-setting">
+              <div>
+                <label>Updates</label>
+                <small>{updateStatus || 'Consent-only version check. Never auto-downloads binaries.'}</small>
+              </div>
+              <button type="button" className="mv-btn-ghost" onClick={onCheckUpdates}>
+                Check now
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </>

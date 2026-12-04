@@ -1,0 +1,55 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Package Windows Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build, typecheck, and test
+        run: |
+          npm run build
+          npm run typecheck
+          npm test
+
+      - name: Package NSIS installer and portable executable
+        working-directory: apps/desktop
+        # Code signing: configure CSC_LINK + CSC_KEY_PASSWORD (or Azure Trusted Signing)
+        # as repository secrets and set signAndEditExecutable: true in electron-builder.yml.
+        run: npm run pack:win
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        working-directory: apps/desktop/release
+        run: |
+          Get-ChildItem -File -Include *.exe,*.msix | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content -Path SHA256SUMS.txt -Encoding ASCII
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/SHA256SUMS.txt
+          generate_release_notes: true

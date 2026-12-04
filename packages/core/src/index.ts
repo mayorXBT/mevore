@@ -16,3 +16,4 @@ export * from './drives.js';
 export * from './watcher.js';
 export * from './apps.js';
 export * from './telemetry.js';
+export * from './versionCheck.js';
