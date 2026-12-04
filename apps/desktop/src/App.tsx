@@ -274,10 +274,13 @@ export const App: React.FC = () => {
     const j = await bridge.getJournal();
     setJournal(j);
     setFreedResult(summary);
+    const firstBlocked = summary.results.find((r) => r.status === 'blocked_policy' || r.status === 'blocked_denylist');
     setToast(
-      summary.dryRun
-        ? `Dry-run: ${formatBytes(summary.freedBytes)} verified`
-        : `Freed ${formatBytes(summary.freedBytes)}`
+      summary.freedBytes === 0 && firstBlocked
+        ? firstBlocked.reason
+        : summary.dryRun
+          ? `Dry-run: ${formatBytes(summary.freedBytes)} verified`
+          : `Freed ${formatBytes(summary.freedBytes)}`
     );
   };
 
@@ -549,6 +552,10 @@ export const App: React.FC = () => {
                 const dotColor = categoryColor(items[0].category);
                 const primaryVerdict = items[0].verdict;
                 const isLockedGroup = selectable.length === 0;
+                const groupActivityLock =
+                  isLockedGroup && !items[0].reportOnly && !items[0].dismOnly
+                    ? items.find((i) => i.lockReason)?.lockReason
+                    : undefined;
 
                 return (
                   <div key={groupTitle}>
@@ -587,6 +594,12 @@ export const App: React.FC = () => {
                           <span className="mv-culprit num">
                             └ mostly in <b>{items[0].culprit.relativePath}</b> · {formatBytes(items[0].culprit.sizeBytes)} ·{' '}
                             {items[0].culprit.sharePercent}%
+                          </span>
+                        )}
+                        {groupActivityLock && (
+                          <span className="mv-lock-reason">
+                            <Lock size={10} aria-hidden="true" />
+                            <span>{groupActivityLock}</span>
                           </span>
                         )}
                       </div>
@@ -654,11 +667,23 @@ export const App: React.FC = () => {
                                   {item.culprit.sharePercent}%
                                 </span>
                               )}
+                              {item.lockReason && !item.reportOnly && !item.dismOnly && (
+                                <span className="mv-lock-reason">
+                                  <Lock size={10} aria-hidden="true" />
+                                  <span>{item.lockReason}</span>
+                                </span>
+                              )}
                             </div>
                             {item.reportOnly && (
                               <span className="mv-pill lock">
                                 <Lock size={9} style={{ marginRight: '3px', verticalAlign: 'middle' }} />
                                 Report only
+                              </span>
+                            )}
+                            {!item.reportOnly && !item.dismOnly && item.lockReason && (
+                              <span className="mv-pill lock">
+                                <Lock size={9} style={{ marginRight: '3px', verticalAlign: 'middle' }} />
+                                Locked
                               </span>
                             )}
                             {item.dismOnly && (

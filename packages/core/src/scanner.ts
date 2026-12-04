@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  checkCandidateActivity,
+  getRunningWindowsProcesses,
+  type ActivityGuardOptions,
+} from './activityGuard.js';
 import { findCulprit } from './culprit.js';
 import { checkDenylist, type DenylistOptions } from './denylist.js';
 import type {
@@ -362,11 +367,13 @@ export interface ScanOptions {
   targets: ScanTargetDefinition[];
   nowMs?: number;
   denylistOptions?: DenylistOptions;
+  activityGuard?: ActivityGuardOptions;
 }
 
 /**
  * Read-only scanner over provided target definitions.
- * Enforces the hard denylist on every discovered path (Pass 1).
+ * Enforces the hard denylist on every discovered path (Pass 1)
+ * and attaches quiet lock reasons from the activity guard.
  */
 export function scanTargets(options: ScanOptions): ScanResult {
   const nowMs = options.nowMs ?? Date.now();
@@ -374,6 +381,20 @@ export function scanTargets(options: ScanOptions): ScanResult {
   const skippedDenylisted: Array<{ path: string; reason: string }> = [];
   const errors: Array<{ path: string; message: string }> = [];
   const seenPaths = new Set<string>();
+
+  // Snapshot running processes once per scan so we avoid repeated OS calls.
+  let cachedRunningProcesses: Set<string> | null = null;
+  const effectiveGuardOptions: ActivityGuardOptions = {
+    ...options.activityGuard,
+    runningProcesses:
+      options.activityGuard?.runningProcesses ??
+      (() => {
+        if (cachedRunningProcesses === null) {
+          cachedRunningProcesses = getRunningWindowsProcesses();
+        }
+        return cachedRunningProcesses;
+      }),
+  };
 
   for (const target of options.targets) {
     // Special DISM-only virtual entry for WinSxS
@@ -438,6 +459,18 @@ export function scanTargets(options: ScanOptions): ScanResult {
             ? findCulprit(candidatePath, { category: target.category, nowMs }).summary ?? undefined
             : undefined;
 
+        const activityCheck = target.reportOnly
+          ? { blocked: false }
+          : checkCandidateActivity(
+              {
+                path: candidatePath,
+                category: target.category,
+                reportOnly: Boolean(target.reportOnly),
+                dismOnly: false,
+              },
+              effectiveGuardOptions
+            );
+
         candidates.push({
           id: makeCandidateId(target.category, candidatePath),
           path: candidatePath,
@@ -456,7 +489,9 @@ export function scanTargets(options: ScanOptions): ScanResult {
           dismOnly: false,
           lockReason: target.reportOnly
             ? 'Report-only virtual disk (Docker/WSL). Compact or prune manually.'
-            : undefined,
+            : activityCheck.blocked
+              ? activityCheck.reason
+              : undefined,
         });
       }
     }

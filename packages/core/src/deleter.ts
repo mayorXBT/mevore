@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ActivityGuardOptions } from './activityGuard.js';
 import { checkDenylist, type DenylistOptions } from './denylist.js';
 import type {
   DeleteItemResult,
@@ -15,6 +16,7 @@ export type PermanentDeleteFn = (targetPath: string) => Promise<void>;
 
 export interface DeleterOptions {
   denylistOptions?: DenylistOptions;
+  activityGuard?: ActivityGuardOptions;
   recycleFn?: RecycleFn;
   permanentDeleteFn?: PermanentDeleteFn;
   nowIso?: () => string;

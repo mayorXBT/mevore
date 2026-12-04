@@ -653,6 +653,22 @@ select:focus-visible {
   color: var(--fg-primary);
 }
 
+.mv-lock-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--amber);
+  margin-top: 2px;
+  min-width: 0;
+}
+
+.mv-lock-reason span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .mv-size {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
