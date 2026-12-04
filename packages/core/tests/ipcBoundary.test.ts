@@ -183,7 +183,7 @@ describe('IPC input hardening boundary', () => {
   });
 
   describe('3. MainSettingsStore (main-owned custom AI command)', () => {
-    it('ignores renderer-supplied customCommand on scan requests and journals blocked_policy', () => {
+    it('ignores renderer-supplied customCommand on scan requests and journals blocked_policy', async () => {
       const root = createTempDir();
       const journalPath = path.join(root, 'logs', 'journal.jsonl');
       const settings = new MainSettingsStore();
@@ -201,12 +201,18 @@ describe('IPC input hardening boundary', () => {
       expect(entries).toHaveLength(1);
       expect(entries[0].status).toBe('blocked_policy');
 
-      // Dedicated validated setter rejects invalid commands
-      expect(settings.setCustomAgentCommand('no-placeholder-here', journalPath).ok).toBe(false);
-      expect(settings.setCustomAgentCommand('cmd\nwhoami {prompt_file}', journalPath).ok).toBe(false);
+      // Dedicated confirmed setter rejects invalid commands
+      expect(
+        (await settings.setCustomAgentCommandConfirmed('no-placeholder-here', { confirmFn: async () => true, journalPath })).ok
+      ).toBe(false);
+      expect(
+        (await settings.setCustomAgentCommandConfirmed('cmd\nwhoami {prompt_file}', { confirmFn: async () => true, journalPath })).ok
+      ).toBe(false);
 
-      // Valid setter stores command in main and scan uses ONLY that stored command
-      expect(settings.setCustomAgentCommand('my-cli --prompt {prompt_file}', journalPath).ok).toBe(true);
+      // Valid confirmed setter stores command in main and scan uses ONLY that stored command
+      expect(
+        (await settings.setCustomAgentCommandConfirmed('my-cli --prompt {prompt_file}', { confirmFn: async () => true, journalPath })).ok
+      ).toBe(true);
       const next = settings.resolveAgentConfigForScan(
         { provider: 'custom', customCommand: 'evil.exe {prompt_file}' },
         journalPath

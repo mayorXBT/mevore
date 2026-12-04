@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appendJournalEntries, readJournalEntries } from './deleter.js';
@@ -56,17 +57,9 @@ function logBlockedPolicy(
   ]);
 }
 
-/**
- * Validates a filesystem path before passing it to `explorer.exe` via an args array.
- * - Rejects control characters, UNC paths (`\\server\share`, `\\?\UNC\...`), and device paths (`\\.\...`, `\\?\...`)
- *   BEFORE any `fs.existsSync` call.
- * - Rejects `..` traversal segments.
- * - Requires an absolute local drive path (and verifies it resolves under a detected drive when `driveRegistry` is given).
- * - Permits normal local path characters including apostrophes (`O'Brien`) and `$` (`$Recycle.Bin`).
- */
-export function validateRevealPath(
+function validatePathLexical(
   targetPath: string,
-  options: { skipExistsCheck?: boolean; driveRegistry?: DriveRegistry } = {}
+  driveRegistry?: DriveRegistry
 ): { ok: boolean; reason?: string } {
   if (typeof targetPath !== 'string' || !targetPath.trim()) {
     return { ok: false, reason: 'Refused: empty reveal path.' };
@@ -89,26 +82,74 @@ export function validateRevealPath(
     return { ok: false, reason: 'Refused: reveal path must be an absolute local path.' };
   }
 
-  if (options.driveRegistry) {
-    if (!winDriveMatch) {
+  if (driveRegistry) {
+    if (winDriveMatch) {
+      const driveRoot = `${winDriveMatch[1].toUpperCase()}\\`;
+      if (!driveRegistry.isKnownDrive(driveRoot)) {
+        return { ok: false, reason: `Refused: drive "${driveRoot}" is not a detected local volume.` };
+      }
+    } else if (process.platform === 'win32') {
       return { ok: false, reason: 'Refused: reveal path must resolve under a detected local drive.' };
-    }
-    const driveRoot = `${winDriveMatch[1].toUpperCase()}\\`;
-    if (!options.driveRegistry.isKnownDrive(driveRoot)) {
-      return { ok: false, reason: `Refused: drive "${driveRoot}" is not a detected local volume.` };
     }
   }
 
-  if (!options.skipExistsCheck && !fs.existsSync(targetPath)) {
+  return { ok: true };
+}
+
+/**
+ * Validates a filesystem path before passing it to `explorer.exe` via an args array.
+ * - Rejects control characters, UNC paths (`\\server\share`, `\\?\UNC\...`), and device paths (`\\.\...`, `\\?\...`)
+ *   BEFORE any `fs.existsSync` or `fs.realpathSync` call.
+ * - Rejects `..` traversal segments.
+ * - Requires an absolute local drive path (and verifies it resolves under a detected drive when `driveRegistry` is given).
+ * - Re-resolves `realpath` right before opening and re-validates the resolved target so symlinks/junctions
+ *   cannot escape to UNC paths, device paths, or undetected volumes.
+ * - Permits normal local path characters including apostrophes (`O'Brien`) and `$` (`$Recycle.Bin`).
+ */
+export function validateRevealPath(
+  targetPath: string,
+  options: {
+    skipExistsCheck?: boolean;
+    driveRegistry?: DriveRegistry;
+    realpathFn?: (p: string) => string;
+  } = {}
+): { ok: boolean; resolvedPath?: string; reason?: string } {
+  const lexical = validatePathLexical(targetPath, options.driveRegistry);
+  if (!lexical.ok) {
+    return lexical;
+  }
+
+  if (options.skipExistsCheck) {
+    return { ok: true, resolvedPath: targetPath };
+  }
+
+  if (!fs.existsSync(targetPath)) {
     return { ok: false, reason: 'Refused: target path does not exist on disk.' };
   }
-  return { ok: true };
+
+  let real: string;
+  try {
+    const resolveReal = options.realpathFn ?? fs.realpathSync;
+    real = resolveReal(targetPath);
+  } catch {
+    return { ok: false, reason: 'Refused: unable to resolve real target path.' };
+  }
+
+  const realCheck = validatePathLexical(real, options.driveRegistry);
+  if (!realCheck.ok) {
+    return {
+      ok: false,
+      reason: `Refused: resolved symlink/junction target failed validation (${realCheck.reason}).`,
+    };
+  }
+
+  return { ok: true, resolvedPath: real };
 }
 
 /**
  * Resolves a reveal target strictly by ID from `ScanSessionStore` or eligible audit journal rows
  * (`deleted`, `restored`, or `dry_run` only — never `blocked_policy` or `uninstall_started`).
- * Validates the resolved path and launches `explorer.exe` via an args array.
+ * Validates both lexical and realpath-resolved targets and launches `explorer.exe` via an args array.
  */
 export async function revealById(
   request: {
@@ -119,7 +160,7 @@ export async function revealById(
     dryRun?: boolean;
     demo?: boolean;
   },
-  options: RevealOptions & { nowIso?: () => string } = {}
+  options: RevealOptions & { nowIso?: () => string; realpathFn?: (p: string) => string } = {}
 ): Promise<ShellActionResult> {
   const nowIso = options.nowIso ?? (() => new Date().toISOString());
   const id = typeof request.targetId === 'string' ? request.targetId.trim() : '';
@@ -158,14 +199,15 @@ export async function revealById(
   const check = validateRevealPath(resolvedPath, {
     skipExistsCheck: Boolean(request.dryRun || request.demo),
     driveRegistry: request.driveRegistry,
+    realpathFn: options.realpathFn,
   });
-  if (!check.ok) {
+  if (!check.ok || !check.resolvedPath) {
     const reason = check.reason || 'Refused: reveal path failed validation.';
     if (!request.demo) logBlockedPolicy(request.journalPath, id, reason, nowIso, Boolean(request.dryRun));
     return { ok: false, simulated: false, reason };
   }
 
-  return revealInExplorer(resolvedPath, {
+  return revealInExplorer(check.resolvedPath, {
     dryRun: request.dryRun,
     demo: request.demo,
     launcher: options.launcher,
@@ -324,43 +366,10 @@ export class MainSettingsStore {
   }
 
   /**
-   * Synchronous setter retained for internal/unit-test usage; validates and persists.
-   * For IPC callers, use `setCustomAgentCommandConfirmed` which requires native user confirmation.
-   */
-  setCustomAgentCommand(
-    command: string | undefined,
-    journalPath?: string,
-    nowIso: () => string = () => new Date().toISOString()
-  ): { ok: boolean; reason: string } {
-    const check = validateCustomAgentCommandText(command);
-    if (!check.ok || !check.value) {
-      const reason = check.reason || 'Refused: invalid custom agent command.';
-      logBlockedPolicy(journalPath, 'settings_custom_cmd', reason, nowIso);
-      return { ok: false, reason };
-    }
-    this.customAgentCommand = check.value;
-    this.saveToDisk();
-    if (journalPath) {
-      appendJournalEntries(journalPath, [
-        {
-          timestampIso: nowIso(),
-          dryRun: false,
-          mode: 'recycle_bin',
-          id: 'settings_custom_cmd',
-          path: check.value,
-          sizeBytes: 0,
-          status: 'settings_updated',
-          reason: 'Updated custom agent command.',
-        },
-      ]);
-    }
-    return { ok: true, reason: 'Updated custom agent command.' };
-  }
-
-  /**
    * Validates and stores a custom agent command ONLY after an explicit confirmation callback
    * (in Electron main: `dialog.showMessageBox` with Cancel as default) returns `true`.
-   * Journals every set, change, and refusal.
+   * Journals every set, change, and refusal using `<custom-command>` plus a short SHA-256 hash
+   * so raw command text never appears in the journal UI.
    */
   async setCustomAgentCommandConfirmed(
     command: string | undefined,
@@ -396,16 +405,22 @@ export class MainSettingsStore {
     this.saveToDisk();
 
     if (options.journalPath) {
+      const commandHash = crypto
+        .createHash('sha256')
+        .update(check.value)
+        .digest('hex')
+        .slice(0, 12);
       appendJournalEntries(options.journalPath, [
         {
           timestampIso: nowIso(),
           dryRun: false,
           mode: 'recycle_bin',
           id: 'settings_custom_cmd',
-          path: check.value,
+          path: '<custom-command>',
           sizeBytes: 0,
           status: 'settings_updated',
           reason: `${actionVerb} custom agent command after user confirmation.`,
+          commandHash,
         },
       ]);
     }
@@ -426,7 +441,7 @@ export class MainSettingsStore {
           dryRun: false,
           mode: 'recycle_bin',
           id: 'settings_custom_cmd',
-          path: '<cleared>',
+          path: '<custom-command>',
           sizeBytes: 0,
           status: 'settings_updated',
           reason: 'Cleared custom agent command.',
