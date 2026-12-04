@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { classifyWindowsItem, isWholeUnit } from './classifyWindows.js';
+import {
+  isCloudPlaceholderPath,
+  readWindowsFileAttributes,
+  type FileAttributeReader,
+} from './cloudPlaceholder.js';
 import type { CulpritSummary, ScanCategory } from './types.js';
 
 export interface CulpritEntry {
@@ -25,6 +30,7 @@ export interface FindCulpritOptions {
   maxEntries?: number;
   category?: ScanCategory;
   nowMs?: number;
+  attributeReader?: FileAttributeReader;
 }
 
 const DEFAULT_THRESHOLD = 0.5;
@@ -43,6 +49,7 @@ export function findCulprit(rootPath: string, options: FindCulpritOptions = {}):
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const nowMs = options.nowMs ?? Date.now();
+  const attributeReader = options.attributeReader ?? readWindowsFileAttributes;
 
   let stat: fs.Stats;
   try {
@@ -81,6 +88,9 @@ export function findCulprit(rootPath: string, options: FindCulpritOptions = {}):
         total += subSize;
         kids.push({ path: full, sizeBytes: subSize, isDirectory: true });
       } else if (entry.isFile()) {
+        if (isCloudPlaceholderPath(full, attributeReader)) {
+          continue;
+        }
         try {
           const st = fs.lstatSync(full);
           total += st.size;

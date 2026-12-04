@@ -6,6 +6,12 @@ import {
   getRunningWindowsProcesses,
   type ActivityGuardOptions,
 } from './activityGuard.js';
+import {
+  getLocalDiskBytes,
+  isCloudPlaceholderPath,
+  readWindowsFileAttributes,
+  type FileAttributeReader,
+} from './cloudPlaceholder.js';
 import { findCulprit } from './culprit.js';
 import { checkDenylist, type DenylistOptions } from './denylist.js';
 import type {
@@ -230,6 +236,7 @@ function makeCandidateId(category: string, candidatePath: string): string {
 
 function computePathStats(
   targetPath: string,
+  attributeReader: FileAttributeReader = readWindowsFileAttributes,
   maxFiles = 5000
 ): { sizeBytes: number; newestMtimeMs: number; lastUsedMs: number; lastUsedKind: LastUsedKind; isDirectory: boolean; fileCount: number } {
   let sizeBytes = 0;
@@ -267,7 +274,12 @@ function computePathStats(
     }
 
     if (stat.isFile()) {
-      sizeBytes += stat.size;
+      const localBytes = getLocalDiskBytes(current, stat.size, attributeReader);
+      if (localBytes <= 0 && stat.size > 0) {
+        // Cloud-only placeholder: count 0 local bytes and skip timestamp updates
+        continue;
+      }
+      sizeBytes += localBytes;
       fileCount += 1;
       if (stat.mtimeMs > newestMtimeMs) {
         newestMtimeMs = stat.mtimeMs;
@@ -368,6 +380,7 @@ export interface ScanOptions {
   nowMs?: number;
   denylistOptions?: DenylistOptions;
   activityGuard?: ActivityGuardOptions;
+  attributeReader?: FileAttributeReader;
 }
 
 /**
@@ -382,10 +395,13 @@ export function scanTargets(options: ScanOptions): ScanResult {
   const errors: Array<{ path: string; message: string }> = [];
   const seenPaths = new Set<string>();
 
+  const attributeReader = options.attributeReader ?? readWindowsFileAttributes;
+
   // Snapshot running processes once per scan so we avoid repeated OS calls.
   let cachedRunningProcesses: Set<string> | null = null;
   const effectiveGuardOptions: ActivityGuardOptions = {
     ...options.activityGuard,
+    attributeReader: options.activityGuard?.attributeReader ?? attributeReader,
     runningProcesses:
       options.activityGuard?.runningProcesses ??
       (() => {
@@ -443,7 +459,12 @@ export function scanTargets(options: ScanOptions): ScanResult {
           continue;
         }
 
-        const stats = computePathStats(candidatePath);
+        // Never include or open cloud-only placeholder files
+        if (isCloudPlaceholderPath(candidatePath, attributeReader)) {
+          continue;
+        }
+
+        const stats = computePathStats(candidatePath, attributeReader);
         if (stats.sizeBytes <= 0 && !target.reportOnly) continue;
 
         const ageDays =
@@ -456,7 +477,11 @@ export function scanTargets(options: ScanOptions): ScanResult {
 
         const culpritSummary =
           stats.isDirectory && !target.dismOnly
-            ? findCulprit(candidatePath, { category: target.category, nowMs }).summary ?? undefined
+            ? findCulprit(candidatePath, {
+                category: target.category,
+                nowMs,
+                attributeReader,
+              }).summary ?? undefined
             : undefined;
 
         const activityCheck = target.reportOnly

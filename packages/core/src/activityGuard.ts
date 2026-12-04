@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  isCloudPlaceholderPath,
+  readWindowsFileAttributes,
+  type FileAttributeReader,
+} from './cloudPlaceholder.js';
 import type { ScanCandidate } from './types.js';
 
 export type RunningProcessProvider = () => Set<string>;
@@ -26,6 +31,8 @@ export interface ActivityGuardOptions {
   fileLockProbe?: FileLockProbe;
   /** Override read-only git command runner for tests. */
   gitStatusRunner?: GitStatusRunner;
+  /** Optional Windows NTFS attribute reader so cloud-only placeholders are never opened. */
+  attributeReader?: FileAttributeReader;
   /** Set false to disable activity guard checks. Defaults to true. */
   enabled?: boolean;
 }
@@ -185,7 +192,13 @@ function isLockErrno(err: unknown): boolean {
   return code === 'EBUSY' || code === 'ETXTBSY' || code === 'EPERM' || code === 'EACCES';
 }
 
-function probeSingleFile(filePath: string): FileLockProbeResult {
+function probeSingleFile(
+  filePath: string,
+  attributeReader: FileAttributeReader
+): FileLockProbeResult {
+  if (isCloudPlaceholderPath(filePath, attributeReader)) {
+    return { locked: false };
+  }
   try {
     const stat = fs.lstatSync(filePath);
     if (!stat.isFile() || stat.isSymbolicLink()) {
@@ -211,9 +224,13 @@ function probeSingleFile(filePath: string): FileLockProbeResult {
 
 /**
  * Non-destructive handle probe for files and directories.
- * Never modifies file contents and never throws raw filesystem errors.
+ * Never modifies file contents, never opens cloud-only placeholders, and never throws raw filesystem errors.
  */
-export function probePathLock(targetPath: string, maxSampleFiles = 24): FileLockProbeResult {
+export function probePathLock(
+  targetPath: string,
+  maxSampleFiles = 24,
+  attributeReader: FileAttributeReader = readWindowsFileAttributes
+): FileLockProbeResult {
   let rootStat: fs.Stats;
   try {
     rootStat = fs.lstatSync(targetPath);
@@ -226,7 +243,7 @@ export function probePathLock(targetPath: string, maxSampleFiles = 24): FileLock
   }
 
   if (rootStat.isFile()) {
-    return probeSingleFile(targetPath);
+    return probeSingleFile(targetPath, attributeReader);
   }
 
   if (!rootStat.isDirectory()) {
@@ -257,7 +274,7 @@ export function probePathLock(targetPath: string, maxSampleFiles = 24): FileLock
       const full = path.join(current, entry.name);
       if (entry.isFile()) {
         checked += 1;
-        const probe = probeSingleFile(full);
+        const probe = probeSingleFile(full, attributeReader);
         if (probe.locked) {
           return probe;
         }
@@ -307,7 +324,9 @@ export function checkCandidateActivity(
   }
 
   // 3. Non-destructive file-lock probe
-  const lockProbe = options.fileLockProbe ?? probePathLock;
+  const lockProbe =
+    options.fileLockProbe ??
+    ((p: string) => probePathLock(p, 24, options.attributeReader ?? readWindowsFileAttributes));
   const lock = lockProbe(candidate.path);
   if (lock.locked) {
     return {
