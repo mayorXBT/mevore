@@ -196,4 +196,8 @@ export interface AgentConfig {
   customCommand?: string;
   timeoutMs?: number;
   minConfidence?: number;
+  /** Max concurrent CLI evaluations (defaults to 3). */
+  concurrency?: number;
+  /** Optional batch-JSON mode: evaluate multiple uncached candidates in one metadata-only CLI call. */
+  batchMode?: boolean;
 }

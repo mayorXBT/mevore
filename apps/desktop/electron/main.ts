@@ -25,6 +25,7 @@ import {
   scanTargets,
   terminateUserProcess,
   UninstallSessionStore,
+  VerdictCache,
   type AgentConfig,
   type TrustedDeleteRequest,
 } from '@mevore/core';
@@ -39,6 +40,7 @@ let tray: Tray | null = null;
 let watcher: FreeSpaceWatcher | null = null;
 let latestFreeGbText = 'Checking disk...';
 const scanSession = new ScanSessionStore();
+const verdictCache = new VerdictCache();
 const uninstallSession = new UninstallSessionStore();
 
 function getJournalPath(): string {
@@ -158,7 +160,15 @@ function registerIpc() {
     const systemReports =
       targetDrive === sysDrive ? collectSystemStorageReports({ systemDrive: env.systemDrive }) : [];
     const bridge = new CliAgentBridge(agentConfig);
-    const evaluated = await evaluateCandidatesWithAgent(scanResult.candidates, bridge);
+    const evaluated = await evaluateCandidatesWithAgent(scanResult.candidates, bridge, {
+      concurrency: agentConfig.concurrency ?? 3,
+      cache: verdictCache,
+      providerKey: `${agentConfig.provider}:${agentConfig.customCommand ?? ''}`,
+      batchMode: Boolean(agentConfig.batchMode),
+      onProgress: (progress) => {
+        mainWindow?.webContents.send('mevore:scan-progress', progress);
+      },
+    });
     const combined = [...evaluated, ...systemReports];
     scanSession.recordScan(combined);
     return {

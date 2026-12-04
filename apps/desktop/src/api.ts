@@ -4,6 +4,7 @@ import type {
   DeleteSummary,
   DiskSpaceSnapshot,
   DismCleanupResult,
+  EvaluationProgress,
   InstalledApp,
   JournalEntry,
   ScanCandidate,
@@ -47,6 +48,7 @@ export interface MevoreBridge {
   uninstallStage1?(appId: string, dryRun?: boolean): Promise<Stage1UninstallResult>;
   uninstallStage2?(appId: string, leftoverIds: string[], dryRun?: boolean): Promise<Stage2CleanupResult>;
   onTriggerScan(cb: () => void): () => void;
+  onScanProgress?(cb: (progress: EvaluationProgress) => void): () => void;
 }
 
 declare global {
@@ -584,6 +586,9 @@ const previewBridge: MevoreBridge = {
     };
   },
   onTriggerScan() {
+    return () => {};
+  },
+  onScanProgress() {
     return () => {};
   },
 };
