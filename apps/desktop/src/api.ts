@@ -8,6 +8,7 @@ import type {
   JournalEntry,
   ScanCandidate,
   ScanResult,
+  ShellActionResult,
   SystemTelemetry,
   TrustedDeleteRequest,
 } from '@mevore/core';
@@ -26,6 +27,14 @@ export interface MevoreBridge {
   getInstalledApps(): Promise<InstalledApp[]>;
   getJournal(): Promise<{ journalPath: string; entries: JournalEntry[] }>;
   forceQuitProcess(pid: number, name: string): Promise<{ ok: boolean; reason: string }>;
+  revealInExplorer?(targetPath: string, dryRun?: boolean): Promise<ShellActionResult>;
+  restoreItem?(req: {
+    id: string;
+    originalPath: string;
+    sizeBytes: number;
+    deletedAtIso?: string;
+    dryRun?: boolean;
+  }): Promise<ShellActionResult>;
   onTriggerScan(cb: () => void): () => void;
 }
 
@@ -465,6 +474,29 @@ const previewBridge: MevoreBridge = {
   },
   async forceQuitProcess(pid, name) {
     return { ok: true, reason: `Preview: would terminate ${name} (PID ${pid}).` };
+  },
+  async revealInExplorer(targetPath, dryRun) {
+    return {
+      ok: true,
+      simulated: true,
+      reason: dryRun
+        ? `Dry run: would reveal ${targetPath} in File Explorer.`
+        : `Preview: would reveal ${targetPath} in File Explorer.`,
+    };
+  },
+  async restoreItem(req) {
+    const reason = `Preview: simulated restore of ${req.originalPath}.`;
+    previewJournal.unshift({
+      timestampIso: new Date().toISOString(),
+      dryRun: Boolean(req.dryRun),
+      mode: 'recycle_bin',
+      id: req.id,
+      path: req.originalPath,
+      sizeBytes: req.sizeBytes,
+      status: 'restored',
+      reason,
+    });
+    return { ok: true, simulated: true, reason };
   },
   onTriggerScan() {
     return () => {};

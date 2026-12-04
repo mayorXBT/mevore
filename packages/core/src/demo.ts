@@ -355,5 +355,26 @@ export function createDemoSessionState() {
         journalPath: '<demo-memory-only>',
       };
     },
+    simulateReveal(targetPath: string) {
+      return {
+        ok: true,
+        simulated: true,
+        reason: `Demo mode: would reveal ${targetPath} in File Explorer.`,
+      };
+    },
+    simulateRestore(id: string, originalPath: string, sizeBytes: number) {
+      const reason = `Demo mode: simulated restore of ${originalPath}.`;
+      journal.unshift({
+        timestampIso: new Date().toISOString(),
+        dryRun: true,
+        mode: 'recycle_bin',
+        id,
+        path: originalPath,
+        sizeBytes,
+        status: 'restored',
+        reason,
+      });
+      return { ok: true, simulated: true, reason };
+    },
   };
 }

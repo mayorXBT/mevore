@@ -13,6 +13,8 @@ import {
   getDefaultWindowsEnv,
   listWindowsInstalledApps,
   readJournalEntries,
+  restoreFromRecycleBin,
+  revealInExplorer,
   runDismComponentCleanup,
   ScanSessionStore,
   scanTargets,
@@ -193,6 +195,31 @@ function registerIpc() {
     if (demoSession) return { ok: true, reason: `Demo mode: simulated quit of ${name} (PID ${pid}).` };
     return terminateUserProcess(pid, name);
   });
+
+  ipcMain.handle('mevore:reveal', async (_event, targetPath: string, dryRun?: boolean) => {
+    if (demoSession) return demoSession.simulateReveal(targetPath);
+    return revealInExplorer(targetPath, { dryRun: Boolean(dryRun) });
+  });
+
+  ipcMain.handle(
+    'mevore:restore',
+    async (
+      _event,
+      req: { id: string; originalPath: string; sizeBytes: number; deletedAtIso?: string; dryRun?: boolean }
+    ) => {
+      if (demoSession) {
+        return demoSession.simulateRestore(req.id, req.originalPath, req.sizeBytes);
+      }
+      return restoreFromRecycleBin({
+        id: req.id,
+        originalPath: req.originalPath,
+        sizeBytes: req.sizeBytes,
+        deletedAtIso: req.deletedAtIso,
+        journalPath: getJournalPath(),
+        dryRun: Boolean(req.dryRun),
+      });
+    }
+  );
 }
 
 app.whenReady().then(() => {
