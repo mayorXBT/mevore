@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('mevoreApi', {
   getLaunchAtSignIn: () => ipcRenderer.invoke('mevore:getLaunchAtSignIn'),
   setLaunchAtSignIn: (enabled: boolean) => ipcRenderer.invoke('mevore:setLaunchAtSignIn', enabled),
   checkUpdates: () => ipcRenderer.invoke('mevore:checkUpdates'),
+  uninstallStage1: (appId: string, dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:uninstallStage1', appId, dryRun),
+  uninstallStage2: (appId: string, leftoverIds: string[], dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:uninstallStage2', appId, leftoverIds, dryRun),
   onTriggerScan: (cb: () => void) => {
     const listener = () => cb();
     ipcRenderer.on('mevore:trigger-scan', listener);

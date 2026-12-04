@@ -112,6 +112,8 @@ export const App: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [uninstallPreview, setUninstallPreview] = useState<InstalledApp | null>(null);
+  const [uninstallStageDone, setUninstallStageDone] = useState(false);
+  const [selectedLeftoverIds, setSelectedLeftoverIds] = useState<Set<string>>(new Set());
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lastRestorable, setLastRestorable] = useState<{
@@ -1064,37 +1066,135 @@ export const App: React.FC = () => {
 
         {uninstallPreview && (
           <>
-            <div className="mv-scrim" onClick={() => setUninstallPreview(null)} aria-hidden="true" />
-            <div className="mv-sheet" role="dialog" aria-modal="true" aria-label="Uninstall preview">
+            <div
+              className="mv-scrim"
+              onClick={() => {
+                setUninstallPreview(null);
+                setUninstallStageDone(false);
+                setSelectedLeftoverIds(new Set());
+              }}
+              aria-hidden="true"
+            />
+            <div className="mv-sheet" role="dialog" aria-modal="true" aria-label="Guided uninstaller">
               <div className="mv-sheet-head">
                 <b>Uninstall {uninstallPreview.name}</b>
-                <span className="mv-pill admin">Preview first</span>
+                <span className="mv-pill admin">
+                  {uninstallStageDone ? 'Stage 2 · Leftovers' : 'Stage 1 · Uninstaller'}
+                </span>
               </div>
               <div className="mv-sheet-body">
                 <div className="mv-setting">
                   <div>
-                    <label>Uninstaller command</label>
+                    <label>Registered uninstaller</label>
                     <small>{uninstallPreview.uninstallString}</small>
                   </div>
                 </div>
-                {uninstallPreview.leftovers.map((l, idx) => (
-                  <div key={idx} className="mv-row">
-                    <span className="mv-pill lock">{l.kind}</span>
-                    <div className="mv-gtext">
-                      <span className="mv-title" style={{ fontSize: '12px' }}>
-                        {l.location}
-                      </span>
-                      <span className="mv-subt">{l.safePreviewNote}</span>
+                {uninstallPreview.leftovers.map((l, idx) => {
+                  const loId = l.id ?? `idx_${idx}`;
+                  const checked = selectedLeftoverIds.has(loId);
+                  return (
+                    <div key={loId} className="mv-row">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        aria-label={`Select leftover ${l.location}`}
+                        className="mv-cb"
+                        onClick={() =>
+                          setSelectedLeftoverIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(loId)) next.delete(loId);
+                            else next.add(loId);
+                            return next;
+                          })
+                        }
+                      >
+                        {checked && <Check size={10} strokeWidth={3} />}
+                      </button>
+                      <span className="mv-pill lock">{l.kind}</span>
+                      <div className="mv-gtext">
+                        <span className="mv-title" style={{ fontSize: '12px' }}>
+                          {l.location}
+                        </span>
+                        <span className="mv-subt">
+                          {l.kind === 'registry'
+                            ? 'HKCU only · .reg backup saved to %LOCALAPPDATA%\\Mevore\\backups\\ first'
+                            : l.safePreviewNote}
+                        </span>
+                      </div>
+                      <span className="mv-size num">{l.sizeBytes > 0 ? formatBytes(l.sizeBytes) : 'Key'}</span>
                     </div>
-                    <span className="mv-size num">{l.sizeBytes > 0 ? formatBytes(l.sizeBytes) : 'Key'}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="mv-sheet-foot">
-                <span className="mv-quiet">Preview only — automated uninstall coming soon</span>
-                <button type="button" className="mv-btn-ghost" onClick={() => setUninstallPreview(null)}>
-                  Close
-                </button>
+                <span className="mv-quiet">
+                  {dryRun || demoMode ? 'Simulated (dry-run/demo)' : 'Recycle Bin + .reg backup'}
+                </span>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="mv-btn-ghost"
+                    onClick={() => {
+                      setUninstallPreview(null);
+                      setUninstallStageDone(false);
+                      setSelectedLeftoverIds(new Set());
+                    }}
+                  >
+                    Close
+                  </button>
+                  {!uninstallStageDone ? (
+                    <button
+                      type="button"
+                      className="mv-primary"
+                      onClick={() => {
+                        void bridge.uninstallStage1?.(uninstallPreview.id, dryRun).then((res) => {
+                          if (res) {
+                            setToast(res.reason);
+                            if (res.ok) {
+                              setUninstallPreview({ ...uninstallPreview, leftovers: res.remainingLeftovers });
+                              setUninstallStageDone(true);
+                              setSelectedLeftoverIds(
+                                new Set(
+                                  res.remainingLeftovers
+                                    .map((lo) => lo.id)
+                                    .filter((id): id is string => Boolean(id))
+                                )
+                              );
+                            }
+                          }
+                        });
+                      }}
+                    >
+                      Run uninstaller
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mv-primary"
+                      disabled={selectedLeftoverIds.size === 0}
+                      onClick={() => {
+                        const chosenIds = Array.from(selectedLeftoverIds);
+                        void bridge.uninstallStage2?.(uninstallPreview.id, chosenIds, dryRun).then(async (res) => {
+                          const j = await bridge.getJournal();
+                          setJournal(j);
+                          if (res) {
+                            setToast(
+                              res.simulated
+                                ? `Simulated leftover cleanup (${formatBytes(res.freedBytes)})`
+                                : `Cleaned ${chosenIds.length} leftovers (${formatBytes(res.freedBytes)})`
+                            );
+                          }
+                          setUninstallPreview(null);
+                          setUninstallStageDone(false);
+                          setSelectedLeftoverIds(new Set());
+                        });
+                      }}
+                    >
+                      Clean leftovers ({selectedLeftoverIds.size})
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </>

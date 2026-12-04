@@ -167,6 +167,7 @@ export interface SystemTelemetry {
 }
 
 export interface AppLeftover {
+  id?: string;
   kind: 'appdata' | 'localappdata' | 'registry';
   location: string;
   sizeBytes: number;

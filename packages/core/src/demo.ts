@@ -286,12 +286,14 @@ export function createDemoInstalledApps(): InstalledApp[] {
       isProtectedSystemApp: false,
       leftovers: [
         {
+          id: 'demo_lo_blender_appdata',
           kind: 'appdata',
           location: '%USERPROFILE%\\AppData\\Roaming\\Blender Foundation\\Blender\\3.6',
           sizeBytes: 340 * MB,
           safePreviewNote: 'AppData folder matching "Blender 3.6 LTS" (demo preview).',
         },
         {
+          id: 'demo_lo_blender_reg',
           kind: 'registry',
           location: 'HKCU\\Software\\Blender Foundation',
           sizeBytes: 0,
@@ -341,6 +343,7 @@ export function createDemoDrives(): WindowsDriveInfo[] {
 export function createDemoSessionState() {
   const scan = createDemoScanResult();
   const drives = createDemoDrives();
+  const demoApps = createDemoInstalledApps();
   const journal: JournalEntry[] = [];
   return {
     getDrives: () => drives,
@@ -356,7 +359,7 @@ export function createDemoSessionState() {
     },
     getScan: () => scan,
     getTelemetry: () => createDemoTelemetry(),
-    getApps: () => createDemoInstalledApps(),
+    getApps: () => demoApps,
     getJournal: () => ({ journalPath: '<demo-memory-only>', entries: [...journal] }),
     simulateDelete(confirmedIds: string[], mode: DeleteMode = 'recycle_bin'): DeleteSummary {
       const chosen = scan.candidates.filter(
@@ -410,6 +413,32 @@ export function createDemoSessionState() {
         reason,
       });
       return { ok: true, simulated: true, reason };
+    },
+    simulateUninstallStage1(appId: string) {
+      const app = demoApps.find((a) => a.id === appId);
+      if (!app || app.isProtectedSystemApp) {
+        return {
+          ok: false,
+          simulated: true,
+          reason: 'Demo mode: unknown or protected application.',
+          remainingLeftovers: [],
+        };
+      }
+      return {
+        ok: true,
+        simulated: true,
+        reason: `Demo mode: simulated Stage 1 uninstall for ${app.name}.`,
+        remainingLeftovers: app.leftovers,
+      };
+    },
+    simulateUninstallStage2(appId: string, leftoverIds: string[]) {
+      const app = demoApps.find((a) => a.id === appId);
+      if (!app) {
+        return { ok: false, simulated: true, freedBytes: 0, backupFiles: [], results: [] };
+      }
+      const chosen = app.leftovers.filter((l) => l.id && leftoverIds.includes(l.id));
+      const freedBytes = chosen.reduce((s, l) => s + l.sizeBytes, 0);
+      return { ok: true, simulated: true, freedBytes, backupFiles: [], results: [] };
     },
   };
 }
