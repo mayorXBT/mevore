@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildDefaultWindowsTargets,
+  buildSecondaryDriveTargets,
   CliAgentBridge,
   collectWindowsTelemetry,
   createDemoSessionState,
@@ -11,6 +12,7 @@ import {
   evaluateCandidatesWithAgent,
   FreeSpaceWatcher,
   getDefaultWindowsEnv,
+  listWindowsDrives,
   listWindowsInstalledApps,
   readJournalEntries,
   restoreFromRecycleBin,
@@ -120,17 +122,31 @@ function registerIpc() {
   ipcMain.handle('mevore:setThreshold', async (_event, thresholdGb: number) => {
     watcher?.setThresholdGb(thresholdGb);
   });
-
-  ipcMain.handle('mevore:disk', async () => {
-    if (demoSession) return demoSession.getDiskSpace();
-    return defaultDiskSpaceProvider('C:\\');
+  ipcMain.handle('mevore:drives', async () => {
+    if (demoSession) return demoSession.getDrives();
+    return listWindowsDrives();
+  });
+  ipcMain.handle('mevore:setDrive', async (_event, drive: string) => {
+    if (demoSession) return;
+    watcher?.setDrive(drive);
+    void watcher?.checkOnce();
   });
 
-  ipcMain.handle('mevore:scan', async (_event, agentConfig: AgentConfig) => {
+  ipcMain.handle('mevore:disk', async (_event, drive?: string) => {
+    if (demoSession) return demoSession.getDiskSpace(drive);
+    return defaultDiskSpaceProvider(drive || 'C:\\');
+  });
+
+  ipcMain.handle('mevore:scan', async (_event, agentConfig: AgentConfig, drive?: string) => {
     // Demo mode must never populate the real scanSession or read the disk.
     if (demoSession) return demoSession.getScan();
     const env = getDefaultWindowsEnv();
-    const targets = buildDefaultWindowsTargets(env);
+    const sysDrive = `${env.systemDrive.replace(/\\+$/, '')}\\`.toLowerCase();
+    const targetDrive = (drive || sysDrive).toLowerCase();
+    const targets =
+      targetDrive === sysDrive
+        ? buildDefaultWindowsTargets(env)
+        : buildSecondaryDriveTargets(drive || targetDrive);
     const scanResult = scanTargets({
       targets,
       denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive },
