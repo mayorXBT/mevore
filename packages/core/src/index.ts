@@ -1,5 +1,6 @@
 export * from './types.js';
 export * from './denylist.js';
+export * from './activityGuard.js';
 export * from './classifyWindows.js';
 export * from './culprit.js';
 export * from './scanner.js';

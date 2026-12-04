@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  checkCandidateActivity,
+  getRunningWindowsProcesses,
+  type ActivityGuardOptions,
+} from './activityGuard.js';
+import {
   appendJournalEntries,
   executeDelete,
   type DeleterOptions,
@@ -102,6 +107,19 @@ export class ScanSessionStore {
     const verifiedCandidates: ScanCandidate[] = [];
     const verifiedIds: string[] = [];
 
+    let cachedRunningProcesses: Set<string> | null = null;
+    const effectiveGuardOptions: ActivityGuardOptions = {
+      ...options.activityGuard,
+      runningProcesses:
+        options.activityGuard?.runningProcesses ??
+        (() => {
+          if (cachedRunningProcesses === null) {
+            cachedRunningProcesses = getRunningWindowsProcesses();
+          }
+          return cachedRunningProcesses;
+        }),
+    };
+
     for (const id of uniqueIds) {
       const stored = this.candidatesById.get(id);
       if (!stored) {
@@ -164,6 +182,31 @@ export class ScanSessionStore {
             status: 'blocked_policy',
             mode,
             reason: 'Refused: path target changed after scan (resolved realpath mismatch). Re-scan before deleting.',
+          };
+          preBlockedResults.push(res);
+          preBlockedJournal.push({
+            timestampIso: nowIso(),
+            dryRun,
+            mode,
+            id: res.id,
+            path: res.path,
+            sizeBytes: res.sizeBytes,
+            status: res.status,
+            reason: res.reason,
+          });
+          continue;
+        }
+
+        // Re-check live activity guard (running browser, dirty git, active file lock) right before delete
+        const activity = checkCandidateActivity(candidate, effectiveGuardOptions);
+        if (activity.blocked) {
+          const res: DeleteItemResult = {
+            id: candidate.id,
+            path: candidate.path,
+            sizeBytes: candidate.sizeBytes,
+            status: 'blocked_policy',
+            mode,
+            reason: activity.reason || 'Blocked by activity guard: item is currently active.',
           };
           preBlockedResults.push(res);
           preBlockedJournal.push({
