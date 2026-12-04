@@ -473,7 +473,7 @@ export class UninstallSessionStore {
           id: stored.app.id,
           path: stored.app.uninstallString,
           sizeBytes: stored.app.estimatedSizeBytes,
-          status: result.ok ? (result.simulated ? 'dry_run' : 'deleted') : 'blocked_policy',
+          status: result.ok ? (result.simulated ? 'dry_run' : 'uninstall_started') : 'blocked_policy',
           reason: result.reason,
         },
       ]);

@@ -135,7 +135,7 @@ export interface JournalEntry {
   id: string;
   path: string;
   sizeBytes: number;
-  status: DeleteItemResult['status'] | 'restored';
+  status: DeleteItemResult['status'] | 'restored' | 'uninstall_started' | 'settings_updated';
   reason: string;
 }
 

@@ -72,15 +72,9 @@ export function appendJournalEntries(journalPath: string, entries: JournalEntry[
   if (entries.length === 0) return;
   const dir = path.dirname(journalPath);
   fs.mkdirSync(dir, { recursive: true });
-  const stamped = entries.map((e, idx) => ({
+  const stamped = entries.map((e) => ({
     ...e,
-    entryId:
-      e.entryId ||
-      `jr_${crypto
-        .createHash('sha1')
-        .update(`${e.timestampIso}:${e.id}:${e.path}:${e.status}:${idx}`)
-        .digest('hex')
-        .slice(0, 12)}`,
+    entryId: e.entryId || `jr_${crypto.randomUUID()}`,
   }));
   const lines = stamped.map((e) => JSON.stringify(e)).join('\n') + '\n';
   fs.appendFileSync(journalPath, lines, 'utf8');

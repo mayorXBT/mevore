@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, Tray } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,10 +46,21 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let watcher: FreeSpaceWatcher | null = null;
 let latestFreeGbText = 'Checking disk...';
+function getMevoreDataDir(): string {
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  return path.join(localAppData, 'Mevore');
+}
+
+function getJournalPath(): string {
+  return path.join(getMevoreDataDir(), 'logs', 'deletion-journal.jsonl');
+}
+
 const scanSession = new ScanSessionStore();
 const verdictCache = new VerdictCache();
 const uninstallSession = new UninstallSessionStore();
-const mainSettings = new MainSettingsStore();
+const mainSettings = new MainSettingsStore({
+  storagePath: path.join(getMevoreDataDir(), 'settings.json'),
+});
 const driveRegistry = new DriveRegistry(`${(process.env.SystemDrive || 'C:').replace(/\\+$/, '')}\\`);
 const processRegistry = new ProcessRegistry();
 const routineTimer = new ScheduledRoutineTimer();
@@ -59,11 +70,6 @@ let routineConfig: ScheduledRoutineConfig = {
   approvedCategories: ['temp', 'package_cache', 'shader_cache', 'thumbnails', 'crash_dumps'],
 };
 let currentDryRun = true;
-
-function getJournalPath(): string {
-  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  return path.join(localAppData, 'Mevore', 'logs', 'deletion-journal.jsonl');
-}
 
 function createTrayIcon() {
   // Minimal 16x16 PNG data URL (original cobalt diamond mark)
@@ -168,7 +174,28 @@ function registerIpc() {
 
   ipcMain.handle('mevore:setCustomAgentCommand', async (_event, command?: string) => {
     if (demoSession) return { ok: true, reason: 'Demo mode: custom command ignored.' };
-    return mainSettings.setCustomAgentCommand(command, getJournalPath());
+    if (command === undefined || command === '') {
+      return mainSettings.clearCustomAgentCommand(getJournalPath());
+    }
+    return mainSettings.setCustomAgentCommandConfirmed(command, {
+      journalPath: getJournalPath(),
+      confirmFn: async (validatedCommand) => {
+        const opts = {
+          type: 'warning' as const,
+          buttons: ['Cancel', 'Allow'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+          title: 'Allow custom command?',
+          message: 'Allow Mevore to run this custom command during scans?',
+          detail: validatedCommand,
+        };
+        const result = mainWindow
+          ? await dialog.showMessageBox(mainWindow, opts)
+          : await dialog.showMessageBox(opts);
+        return result.response === 1;
+      },
+    });
   });
 
   ipcMain.handle('mevore:scan', async (_event, agentConfig: Partial<AgentConfig>, drive?: string) => {
@@ -292,6 +319,7 @@ function registerIpc() {
       targetId: safeId,
       scanSession,
       journalPath: getJournalPath(),
+      driveRegistry,
       dryRun: Boolean(dryRun),
     });
   });
