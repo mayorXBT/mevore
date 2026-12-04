@@ -11,6 +11,7 @@ import {
   type DeleterOptions,
 } from './deleter.js';
 import { checkDenylist } from './denylist.js';
+import { runElevatedBatch, type ElevatedActionItem } from './elevation.js';
 import type {
   DeleteItemResult,
   DeleteMode,
@@ -239,24 +240,59 @@ export class ScanSessionStore {
       };
     }
 
-    const deleteSummary = await executeDelete(
-      {
-        candidates: verifiedCandidates,
-        confirmedIds: verifiedIds,
-        mode,
-        allowPermanentDelete: request.allowPermanentDelete,
-        dryRun,
-        journalPath: request.journalPath,
-      },
-      options
-    );
+    const adminCandidates = dryRun
+      ? []
+      : verifiedCandidates.filter((c) => c.requiresAdmin && !c.dismOnly && !c.reportOnly);
+    const standardCandidates = dryRun
+      ? verifiedCandidates
+      : verifiedCandidates.filter((c) => !c.requiresAdmin || c.dismOnly || c.reportOnly);
+
+    const standardSummary =
+      standardCandidates.length > 0
+        ? await executeDelete(
+            {
+              candidates: standardCandidates,
+              confirmedIds: standardCandidates.map((c) => c.id),
+              mode,
+              allowPermanentDelete: request.allowPermanentDelete,
+              dryRun,
+              journalPath: request.journalPath,
+            },
+            options
+          )
+        : null;
+
+    const elevatedSummary =
+      adminCandidates.length > 0
+        ? await runElevatedBatch(
+            {
+              items: adminCandidates.map<ElevatedActionItem>((c) => ({
+                id: c.id,
+                path: c.path,
+                sizeBytes: c.sizeBytes,
+                category: c.category,
+                mode,
+              })),
+              dryRun: false,
+              journalPath: request.journalPath,
+            },
+            {
+              executor: options.elevationExecutor,
+              nowIso,
+            }
+          )
+        : null;
 
     return {
-      dryRun: deleteSummary.dryRun,
-      mode: deleteSummary.mode,
-      freedBytes: deleteSummary.freedBytes,
-      results: [...preBlockedResults, ...deleteSummary.results],
-      journalPath: deleteSummary.journalPath,
+      dryRun,
+      mode,
+      freedBytes: (standardSummary?.freedBytes ?? 0) + (elevatedSummary?.freedBytes ?? 0),
+      results: [
+        ...preBlockedResults,
+        ...(standardSummary?.results ?? []),
+        ...(elevatedSummary?.results ?? []),
+      ],
+      journalPath: request.journalPath,
     };
   }
 }

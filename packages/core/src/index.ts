@@ -7,6 +7,7 @@ export * from './culprit.js';
 export * from './scanner.js';
 export * from './agentBridge.js';
 export * from './deleter.js';
+export * from './elevation.js';
 export * from './shellActions.js';
 export * from './session.js';
 export * from './demo.js';
