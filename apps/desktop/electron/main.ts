@@ -26,6 +26,7 @@ import {
   ScanSessionStore,
   scanTargets,
   terminateUserProcess,
+  VerdictCache,
   type AgentConfig,
   type AppLeftover,
   type InstalledApp,
@@ -42,6 +43,7 @@ let tray: Tray | null = null;
 let watcher: FreeSpaceWatcher | null = null;
 let latestFreeGbText = 'Checking disk...';
 const scanSession = new ScanSessionStore();
+const verdictCache = new VerdictCache();
 
 function getJournalPath(): string {
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -160,7 +162,15 @@ function registerIpc() {
     const systemReports =
       targetDrive === sysDrive ? collectSystemStorageReports({ systemDrive: env.systemDrive }) : [];
     const bridge = new CliAgentBridge(agentConfig);
-    const evaluated = await evaluateCandidatesWithAgent(scanResult.candidates, bridge);
+    const evaluated = await evaluateCandidatesWithAgent(scanResult.candidates, bridge, {
+      concurrency: agentConfig.concurrency ?? 3,
+      cache: verdictCache,
+      providerKey: `${agentConfig.provider}:${agentConfig.customCommand ?? ''}`,
+      batchMode: Boolean(agentConfig.batchMode),
+      onProgress: (progress) => {
+        mainWindow?.webContents.send('mevore:scan-progress', progress);
+      },
+    });
     const combined = [...evaluated, ...systemReports];
     scanSession.recordScan(combined);
     return {

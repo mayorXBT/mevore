@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AgentConfig, AppLeftover, InstalledApp, TrustedDeleteRequest } from '@mevore/core';
+import type { AgentConfig, AppLeftover, EvaluationProgress, InstalledApp, TrustedDeleteRequest } from '@mevore/core';
 
 contextBridge.exposeInMainWorld('mevoreApi', {
   isDemoMode: () => ipcRenderer.invoke('mevore:isDemo'),
@@ -37,5 +37,10 @@ contextBridge.exposeInMainWorld('mevoreApi', {
     const listener = () => cb();
     ipcRenderer.on('mevore:trigger-scan', listener);
     return () => ipcRenderer.off('mevore:trigger-scan', listener);
+  },
+  onScanProgress: (cb: (progress: EvaluationProgress) => void) => {
+    const listener = (_event: unknown, progress: EvaluationProgress) => cb(progress);
+    ipcRenderer.on('mevore:scan-progress', listener);
+    return () => ipcRenderer.off('mevore:scan-progress', listener);
   },
 });

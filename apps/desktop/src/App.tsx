@@ -22,6 +22,7 @@ import type {
   DeleteMode,
   DeleteSummary,
   DiskSpaceSnapshot,
+  EvaluationProgress,
   InstalledApp,
   JournalEntry,
   ProcessEntry,
@@ -98,6 +99,7 @@ export const App: React.FC = () => {
   const [disk, setDisk] = useState<DiskSpaceSnapshot | null>(null);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState<EvaluationProgress | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [telemetry, setTelemetry] = useState<SystemTelemetry | null>(null);
@@ -145,6 +147,7 @@ export const App: React.FC = () => {
   const runScan = useCallback(
     async (driveOverride?: string) => {
       setScanning(true);
+      setScanProgress(null);
       setToast(null);
       try {
         const res = await bridge.scan({ provider: agentProvider }, driveOverride ?? activeDrive);
@@ -152,6 +155,7 @@ export const App: React.FC = () => {
         applyLevelSelection(res.candidates, level);
       } finally {
         setScanning(false);
+        setScanProgress(null);
       }
     },
     [bridge, agentProvider, activeDrive, level, applyLevelSelection]
@@ -194,7 +198,13 @@ export const App: React.FC = () => {
     const unsub = bridge.onTriggerScan(() => {
       void runScan();
     });
-    return unsub;
+    const unsubProgress = bridge.onScanProgress?.((progress) => {
+      setScanProgress(progress);
+    });
+    return () => {
+      unsub();
+      unsubProgress?.();
+    };
   }, [bridge, refreshMeta, runScan]);
 
   const selectedCandidates = useMemo(() => {
@@ -541,8 +551,16 @@ export const App: React.FC = () => {
             <>
               {/* Scanning Indicator */}
               {scanning && (
-                <div className="mv-scan-bar" role="progressbar" aria-label="Scanning storage targets">
-                  <div className="mv-scan-fill" />
+                <div>
+                  {scanProgress && (
+                    <div className="mv-subt num" style={{ marginBottom: '4px' }}>
+                      Judging {scanProgress.currentCategory.replace(/_/g, ' ')} ({scanProgress.completed}/{scanProgress.total})
+                      {scanProgress.fromCache ? ' · cached' : ''}
+                    </div>
+                  )}
+                  <div className="mv-scan-bar" role="progressbar" aria-label="Scanning storage targets">
+                    <div className="mv-scan-fill" />
+                  </div>
                 </div>
               )}
 
