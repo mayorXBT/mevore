@@ -1,5 +1,6 @@
 import type {
   AgentConfig,
+  AppLeftover,
   DeleteMode,
   DeleteSummary,
   DiskSpaceSnapshot,
@@ -9,6 +10,8 @@ import type {
   ScanCandidate,
   ScanResult,
   ShellActionResult,
+  Stage1UninstallResult,
+  Stage2CleanupResult,
   SystemTelemetry,
   TrustedDeleteRequest,
   VersionCheckResult,
@@ -42,6 +45,8 @@ export interface MevoreBridge {
   getLaunchAtSignIn?(): Promise<boolean>;
   setLaunchAtSignIn?(enabled: boolean): Promise<boolean>;
   checkUpdates?(): Promise<VersionCheckResult>;
+  uninstallStage1?(app: InstalledApp, dryRun?: boolean): Promise<Stage1UninstallResult>;
+  uninstallStage2?(app: InstalledApp, leftovers: AppLeftover[], dryRun?: boolean): Promise<Stage2CleanupResult>;
   onTriggerScan(cb: () => void): () => void;
 }
 
@@ -542,6 +547,25 @@ const previewBridge: MevoreBridge = {
       updateAvailable: false,
       releaseUrl: null,
       message: 'Preview: running v0.1.0 (consent-only check; no downloads).',
+    };
+  },
+  async uninstallStage1(app, dryRun) {
+    return {
+      ok: !app.isProtectedSystemApp,
+      simulated: true,
+      reason: dryRun
+        ? `Dry run: would launch uninstaller for ${app.name}.`
+        : `Preview: simulated Stage 1 uninstall for ${app.name}.`,
+      remainingLeftovers: app.leftovers,
+    };
+  },
+  async uninstallStage2(_app, leftovers) {
+    return {
+      ok: true,
+      simulated: true,
+      freedBytes: leftovers.reduce((s, l) => s + l.sizeBytes, 0),
+      backupFiles: [],
+      results: [],
     };
   },
   onTriggerScan() {

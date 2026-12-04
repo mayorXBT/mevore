@@ -6,6 +6,7 @@ import {
   buildDefaultWindowsTargets,
   buildSecondaryDriveTargets,
   checkForMevoreUpdate,
+  cleanupAppLeftovers,
   CliAgentBridge,
   collectSystemStorageReports,
   collectWindowsTelemetry,
@@ -19,12 +20,15 @@ import {
   readJournalEntries,
   restoreFromRecycleBin,
   revealInExplorer,
+  runAppUninstaller,
   runDismComponentCleanup,
   runElevatedDism,
   ScanSessionStore,
   scanTargets,
   terminateUserProcess,
   type AgentConfig,
+  type AppLeftover,
+  type InstalledApp,
   type TrustedDeleteRequest,
 } from '@mevore/core';
 
@@ -260,6 +264,39 @@ function registerIpc() {
       demo: Boolean(demoSession),
     });
   });
+
+  ipcMain.handle('mevore:uninstallStage1', async (_event, targetApp: InstalledApp, dryRun?: boolean) => {
+    const env = getDefaultWindowsEnv();
+    return runAppUninstaller(
+      {
+        app: targetApp,
+        appData: env.appData,
+        localAppData: env.localAppData,
+        dryRun: Boolean(dryRun),
+        demo: Boolean(demoSession),
+      },
+      { denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive } }
+    );
+  });
+
+  ipcMain.handle(
+    'mevore:uninstallStage2',
+    async (_event, targetApp: InstalledApp, leftovers: AppLeftover[], dryRun?: boolean) => {
+      const env = getDefaultWindowsEnv();
+      const backupDir = path.join(env.localAppData, 'Mevore', 'backups');
+      return cleanupAppLeftovers(
+        {
+          app: targetApp,
+          leftovers,
+          backupDir,
+          journalPath: getJournalPath(),
+          dryRun: Boolean(dryRun),
+          demo: Boolean(demoSession),
+        },
+        { denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive } }
+      );
+    }
+  );
 }
 
 app.whenReady().then(() => {

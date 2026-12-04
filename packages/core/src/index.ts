@@ -15,5 +15,6 @@ export * from './demo.js';
 export * from './drives.js';
 export * from './watcher.js';
 export * from './apps.js';
+export * from './uninstaller.js';
 export * from './telemetry.js';
 export * from './versionCheck.js';
