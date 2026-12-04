@@ -156,6 +156,28 @@ export function classifyWindowsItem(input: ClassifyInput): WindowsClassification
       regeneratable: false,
     };
   }
+  if (lowerPath.includes('\\windows\\installer')) {
+    return {
+      label: 'system',
+      reason: 'Windows MSI repair cache · read-only report; never delete directly',
+      regeneratable: false,
+    };
+  }
+  if (lowerPath.includes('shadowstorage') || lowerPath.includes('vssadmin')) {
+    return {
+      label: 'system',
+      reason: 'Volume Shadow Copies & restore points · inspect via vssadmin',
+      regeneratable: false,
+      systemCommand: 'vssadmin list shadowstorage',
+    };
+  }
+  if (input.category === 'system_telemetry' || lowerPath.includes('storage sense')) {
+    return {
+      label: 'system',
+      reason: 'Windows storage telemetry · managed in Windows Settings > Storage',
+      regeneratable: false,
+    };
+  }
   if (lowerPath.includes('\\.ollama\\models')) {
     return {
       label: 'system',
@@ -197,6 +219,19 @@ export function classifyWindowsItem(input: ClassifyInput): WindowsClassification
     return {
       label: 'junk',
       reason: `Build cache (${base}) · regenerates on next build${staleSuffix}`,
+      regeneratable: true,
+    };
+  }
+  if (
+    input.category === 'shader_cache' ||
+    lowerPath.includes('\\dxcache') ||
+    lowerPath.includes('\\glcache') ||
+    lowerPath.includes('\\d3dscache') ||
+    lowerPath.includes('\\shadercache')
+  ) {
+    return {
+      label: 'junk',
+      reason: `GPU / game shader cache · rebuilds automatically on next launch${staleSuffix}`,
       regeneratable: true,
     };
   }
