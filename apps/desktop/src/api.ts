@@ -1,6 +1,5 @@
 import type {
   AgentConfig,
-  AppLeftover,
   DeleteMode,
   DeleteSummary,
   DiskSpaceSnapshot,
@@ -46,8 +45,8 @@ export interface MevoreBridge {
   getLaunchAtSignIn?(): Promise<boolean>;
   setLaunchAtSignIn?(enabled: boolean): Promise<boolean>;
   checkUpdates?(): Promise<VersionCheckResult>;
-  uninstallStage1?(app: InstalledApp, dryRun?: boolean): Promise<Stage1UninstallResult>;
-  uninstallStage2?(app: InstalledApp, leftovers: AppLeftover[], dryRun?: boolean): Promise<Stage2CleanupResult>;
+  uninstallStage1?(appId: string, dryRun?: boolean): Promise<Stage1UninstallResult>;
+  uninstallStage2?(appId: string, leftoverIds: string[], dryRun?: boolean): Promise<Stage2CleanupResult>;
   onTriggerScan(cb: () => void): () => void;
   onScanProgress?(cb: (progress: EvaluationProgress) => void): () => void;
 }
@@ -455,12 +454,14 @@ const previewBridge: MevoreBridge = {
         isProtectedSystemApp: false,
         leftovers: [
           {
+            id: 'preview_lo_blender_appdata',
             kind: 'appdata',
             location: '%USERPROFILE%\\AppData\\Roaming\\Blender Foundation\\Blender\\3.6',
             sizeBytes: 340 * MB,
             safePreviewNote: 'AppData folder matching "Blender 3.6 LTS" (preview before removing).',
           },
           {
+            id: 'preview_lo_blender_reg',
             kind: 'registry',
             location: 'HKCU\\Software\\Blender Foundation',
             sizeBytes: 0,
@@ -481,6 +482,7 @@ const previewBridge: MevoreBridge = {
         isProtectedSystemApp: false,
         leftovers: [
           {
+            id: 'preview_lo_postman_appdata',
             kind: 'appdata',
             location: '%USERPROFILE%\\AppData\\Roaming\\Postman',
             sizeBytes: 190 * MB,
@@ -551,9 +553,19 @@ const previewBridge: MevoreBridge = {
       message: 'Preview: running v0.1.0 (consent-only check; no downloads).',
     };
   },
-  async uninstallStage1(app, dryRun) {
+  async uninstallStage1(appId, dryRun) {
+    const apps = await previewBridge.getInstalledApps();
+    const app = apps.find((a) => a.id === appId);
+    if (!app || app.isProtectedSystemApp) {
+      return {
+        ok: false,
+        simulated: true,
+        reason: 'Preview: unknown or protected application.',
+        remainingLeftovers: [],
+      };
+    }
     return {
-      ok: !app.isProtectedSystemApp,
+      ok: true,
       simulated: true,
       reason: dryRun
         ? `Dry run: would launch uninstaller for ${app.name}.`
@@ -561,11 +573,14 @@ const previewBridge: MevoreBridge = {
       remainingLeftovers: app.leftovers,
     };
   },
-  async uninstallStage2(_app, leftovers) {
+  async uninstallStage2(appId, leftoverIds) {
+    const apps = await previewBridge.getInstalledApps();
+    const app = apps.find((a) => a.id === appId);
+    const chosen = (app?.leftovers ?? []).filter((l) => l.id && leftoverIds.includes(l.id));
     return {
       ok: true,
       simulated: true,
-      freedBytes: leftovers.reduce((s, l) => s + l.sizeBytes, 0),
+      freedBytes: chosen.reduce((s, l) => s + l.sizeBytes, 0),
       backupFiles: [],
       results: [],
     };

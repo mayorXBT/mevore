@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { discoverAppLeftovers, isProtectedSystemApp } from './apps.js';
@@ -331,4 +332,321 @@ export async function cleanupAppLeftovers(
     backupFiles,
     results,
   };
+}
+
+export interface TrustedStage1Request {
+  appId: string;
+  appData: string;
+  localAppData: string;
+  journalPath?: string;
+  dryRun?: boolean;
+  demo?: boolean;
+}
+
+export interface TrustedStage2Request {
+  appId: string;
+  leftoverIds: string[];
+  backupDir: string;
+  journalPath: string;
+  dryRun?: boolean;
+  demo?: boolean;
+}
+
+interface StoredLeftoverRecord {
+  leftover: AppLeftover & { id: string };
+  scannedRealPath: string | null;
+}
+
+interface StoredAppRecord {
+  app: InstalledApp;
+  leftoversById: Map<string, StoredLeftoverRecord>;
+}
+
+function normalizePathKey(p: string): string {
+  const resolved = path.win32.resolve(p.replace(/\//g, '\\'));
+  return resolved.length > 3 && resolved.endsWith('\\')
+    ? resolved.slice(0, -1).toLowerCase()
+    : resolved.toLowerCase();
+}
+
+function tryRealPath(targetPath: string): string | null {
+  try {
+    return normalizePathKey(fs.realpathSync(targetPath));
+  } catch {
+    return null;
+  }
+}
+
+function ensureLeftoverId(leftover: AppLeftover): AppLeftover & { id: string } {
+  const id =
+    leftover.id && leftover.id.trim().length > 0
+      ? leftover.id.trim()
+      : `leftover_${leftover.kind}_${crypto
+          .createHash('sha1')
+          .update(`${leftover.kind}:${leftover.location.toLowerCase()}`)
+          .digest('hex')
+          .slice(0, 10)}`;
+  return { ...leftover, id };
+}
+
+/**
+ * Main-process trust boundary for guided app uninstall and leftover cleanup.
+ * Keeps installed apps and their discovered leftovers in main-process memory keyed by ID.
+ * Renderer IPC calls may ONLY supply `appId` and `leftoverIds`; uninstall commands,
+ * folder paths, and registry keys are never accepted from the renderer.
+ */
+export class UninstallSessionStore {
+  private appsById = new Map<string, StoredAppRecord>();
+
+  recordApps(apps: InstalledApp[]): void {
+    const next = new Map<string, StoredAppRecord>();
+    for (const app of apps) {
+      const clonedLeftovers = app.leftovers.map((l) => ensureLeftoverId(l));
+      const leftoversById = new Map<string, StoredLeftoverRecord>();
+      for (const lo of clonedLeftovers) {
+        leftoversById.set(lo.id, {
+          leftover: lo,
+          scannedRealPath: lo.kind === 'registry' ? null : tryRealPath(lo.location),
+        });
+      }
+      next.set(app.id, {
+        app: {
+          ...app,
+          leftovers: clonedLeftovers,
+        },
+        leftoversById,
+      });
+    }
+    this.appsById = next;
+  }
+
+  hasApp(appId: string): boolean {
+    return this.appsById.has(appId);
+  }
+
+  clear(): void {
+    this.appsById.clear();
+  }
+
+  async executeStage1(
+    request: TrustedStage1Request,
+    options: Stage1UninstallOptions & { nowIso?: () => string } = {}
+  ): Promise<Stage1UninstallResult> {
+    const nowIso = options.nowIso ?? (() => new Date().toISOString());
+    const stored = this.appsById.get(request.appId);
+    if (!stored) {
+      const reason = 'Refused: application id is not in the latest installed apps scan.';
+      if (request.journalPath && !request.demo) {
+        appendJournalEntries(request.journalPath, [
+          {
+            timestampIso: nowIso(),
+            dryRun: Boolean(request.dryRun),
+            mode: 'recycle_bin',
+            id: request.appId || '<unknown>',
+            path: '<unknown>',
+            sizeBytes: 0,
+            status: 'blocked_policy',
+            reason,
+          },
+        ]);
+      }
+      return { ok: false, simulated: false, reason, remainingLeftovers: [] };
+    }
+
+    const result = await runAppUninstaller(
+      {
+        app: stored.app,
+        appData: request.appData,
+        localAppData: request.localAppData,
+        dryRun: request.dryRun,
+        demo: request.demo,
+      },
+      options
+    );
+
+    if (request.journalPath && !request.demo) {
+      appendJournalEntries(request.journalPath, [
+        {
+          timestampIso: nowIso(),
+          dryRun: Boolean(request.dryRun),
+          mode: 'recycle_bin',
+          id: stored.app.id,
+          path: stored.app.uninstallString,
+          sizeBytes: stored.app.estimatedSizeBytes,
+          status: result.ok ? (result.simulated ? 'dry_run' : 'deleted') : 'blocked_policy',
+          reason: result.reason,
+        },
+      ]);
+    }
+
+    if (result.ok) {
+      const refreshed = result.remainingLeftovers.map((l) => ensureLeftoverId(l));
+      const refreshedMap = new Map<string, StoredLeftoverRecord>();
+      for (const lo of refreshed) {
+        refreshedMap.set(lo.id, {
+          leftover: lo,
+          scannedRealPath: lo.kind === 'registry' ? null : tryRealPath(lo.location),
+        });
+      }
+      stored.leftoversById = refreshedMap;
+      stored.app = { ...stored.app, leftovers: refreshed };
+      return { ...result, remainingLeftovers: refreshed };
+    }
+
+    return result;
+  }
+
+  async executeStage2(
+    request: TrustedStage2Request,
+    options: Stage2CleanupOptions = {}
+  ): Promise<Stage2CleanupResult> {
+    const nowIso = options.nowIso ?? (() => new Date().toISOString());
+    const dryRun = Boolean(request.dryRun || request.demo);
+    const stored = this.appsById.get(request.appId);
+
+    if (!stored) {
+      const reason = 'Refused: application id is not in the latest installed apps scan.';
+      const res: DeleteItemResult = {
+        id: request.appId || '<unknown>',
+        path: '<unknown>',
+        sizeBytes: 0,
+        status: 'blocked_policy',
+        mode: 'recycle_bin',
+        reason,
+      };
+      if (!request.demo) {
+        appendJournalEntries(request.journalPath, [
+          {
+            timestampIso: nowIso(),
+            dryRun,
+            mode: 'recycle_bin',
+            id: res.id,
+            path: res.path,
+            sizeBytes: 0,
+            status: res.status,
+            reason: res.reason,
+          },
+        ]);
+      }
+      return { ok: false, simulated: dryRun, freedBytes: 0, backupFiles: [], results: [res] };
+    }
+
+    const uniqueIds = Array.from(new Set(request.leftoverIds));
+    const preBlockedResults: DeleteItemResult[] = [];
+    const preBlockedJournal: JournalEntry[] = [];
+    const verifiedLeftovers: AppLeftover[] = [];
+
+    for (const leftoverId of uniqueIds) {
+      const record = stored.leftoversById.get(leftoverId);
+      if (!record) {
+        const res: DeleteItemResult = {
+          id: leftoverId,
+          path: '<unknown>',
+          sizeBytes: 0,
+          status: 'blocked_policy',
+          mode: 'recycle_bin',
+          reason: 'Refused: leftover id is not in the latest main-process scan for this app.',
+        };
+        preBlockedResults.push(res);
+        preBlockedJournal.push({
+          timestampIso: nowIso(),
+          dryRun,
+          mode: 'recycle_bin',
+          id: res.id,
+          path: res.path,
+          sizeBytes: 0,
+          status: res.status,
+          reason: res.reason,
+        });
+        continue;
+      }
+
+      const { leftover, scannedRealPath } = record;
+      if (leftover.kind !== 'registry') {
+        const guard = checkDenylist(leftover.location, options.denylistOptions);
+        if (!guard.allowed) {
+          const res: DeleteItemResult = {
+            id: leftover.id,
+            path: leftover.location,
+            sizeBytes: leftover.sizeBytes,
+            status: 'blocked_denylist',
+            mode: 'recycle_bin',
+            reason: guard.reason || 'Blocked by hard denylist.',
+          };
+          preBlockedResults.push(res);
+          preBlockedJournal.push({
+            timestampIso: nowIso(),
+            dryRun,
+            mode: 'recycle_bin',
+            id: res.id,
+            path: res.path,
+            sizeBytes: res.sizeBytes,
+            status: res.status,
+            reason: res.reason,
+          });
+          continue;
+        }
+
+        const currentRealPath = tryRealPath(leftover.location);
+        if (scannedRealPath !== null && currentRealPath !== null && currentRealPath !== scannedRealPath) {
+          const res: DeleteItemResult = {
+            id: leftover.id,
+            path: leftover.location,
+            sizeBytes: leftover.sizeBytes,
+            status: 'blocked_policy',
+            mode: 'recycle_bin',
+            reason: 'Refused: leftover folder target changed after scan (resolved realpath mismatch).',
+          };
+          preBlockedResults.push(res);
+          preBlockedJournal.push({
+            timestampIso: nowIso(),
+            dryRun,
+            mode: 'recycle_bin',
+            id: res.id,
+            path: res.path,
+            sizeBytes: res.sizeBytes,
+            status: res.status,
+            reason: res.reason,
+          });
+          continue;
+        }
+      }
+
+      verifiedLeftovers.push(leftover);
+    }
+
+    if (!request.demo) {
+      appendJournalEntries(request.journalPath, preBlockedJournal);
+    }
+
+    if (verifiedLeftovers.length === 0) {
+      return {
+        ok: preBlockedResults.length === 0,
+        simulated: dryRun,
+        freedBytes: 0,
+        backupFiles: [],
+        results: preBlockedResults,
+      };
+    }
+
+    const stage2 = await cleanupAppLeftovers(
+      {
+        app: stored.app,
+        leftovers: verifiedLeftovers,
+        backupDir: request.backupDir,
+        journalPath: request.journalPath,
+        dryRun: request.dryRun,
+        demo: request.demo,
+      },
+      options
+    );
+
+    return {
+      ok: stage2.ok && preBlockedResults.length === 0,
+      simulated: stage2.simulated,
+      freedBytes: stage2.freedBytes,
+      backupFiles: stage2.backupFiles,
+      results: [...preBlockedResults, ...stage2.results],
+    };
+  }
 }
