@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
-import type { CleanupLevel, InstalledApp, ProcessEntry, ScanCandidate } from '@mevore/core';
+import type { CleanupLevel, InstalledApp, ProcessEntry, ScanCandidate, WindowsDriveInfo } from '@mevore/core';
 
 export interface PaletteAction {
   id: string;
@@ -16,6 +16,7 @@ interface CommandPaletteProps {
   apps: InstalledApp[];
   processes: ProcessEntry[];
   candidates?: ScanCandidate[];
+  drives?: WindowsDriveInfo[];
   onScan: () => void;
   onToggleDryRun: () => void;
   onToggleTheme: () => void;
@@ -27,6 +28,7 @@ interface CommandPaletteProps {
   onForceQuit: (proc: ProcessEntry) => void;
   onRunDismDryRun: () => void;
   onRevealPath?: (targetPath: string) => void;
+  onSelectDrive?: (drive: string) => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -35,6 +37,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   apps,
   processes,
   candidates = [],
+  drives = [],
   onScan,
   onToggleDryRun,
   onToggleTheme,
@@ -46,6 +49,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onForceQuit,
   onRunDismDryRun,
   onRevealPath,
+  onSelectDrive,
 }) => {
   const [query, setQuery] = useState('');
   const [selIndex, setSelIndex] = useState(0);
@@ -94,6 +98,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       });
     }
 
+    if (onSelectDrive && drives.length > 1) {
+      for (const d of drives) {
+        base.push({
+          id: `drive-${d.drive}`,
+          label: `switch drive ${d.drive} (${d.label})`,
+          hint: d.kind,
+          run: () => onSelectDrive(d.drive),
+        });
+      }
+    }
+
     if (onRevealPath) {
       for (const c of candidates) {
         if (c.dismOnly) continue;
@@ -111,6 +126,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     apps,
     processes,
     candidates,
+    drives,
     onScan,
     onSetLevel,
     onOpenApps,
@@ -122,6 +138,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onPreviewUninstall,
     onForceQuit,
     onRevealPath,
+    onSelectDrive,
   ]);
 
   const filtered = useMemo(() => {

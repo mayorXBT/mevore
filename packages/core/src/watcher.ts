@@ -29,7 +29,7 @@ export interface FreeSpaceWatcherOptions {
 }
 
 export class FreeSpaceWatcher {
-  private readonly drive: string;
+  private drive: string;
   private thresholdBytes: number;
   private readonly pollIntervalMs: number;
   private readonly cooldownMs: number;
@@ -76,6 +76,13 @@ export class FreeSpaceWatcher {
   setThresholdGb(thresholdGb: number): void {
     if (Number.isFinite(thresholdGb) && thresholdGb > 0) {
       this.thresholdBytes = thresholdGb * 1024 * 1024 * 1024;
+      this.lastAlertMs = 0;
+    }
+  }
+
+  setDrive(drive: string): void {
+    if (drive && drive.trim()) {
+      this.drive = drive.trim();
       this.lastAlertMs = 0;
     }
   }

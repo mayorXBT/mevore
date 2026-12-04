@@ -11,6 +11,7 @@ export * from './elevation.js';
 export * from './shellActions.js';
 export * from './session.js';
 export * from './demo.js';
+export * from './drives.js';
 export * from './watcher.js';
 export * from './apps.js';
 export * from './telemetry.js';

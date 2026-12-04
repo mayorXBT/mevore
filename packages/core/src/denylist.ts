@@ -81,46 +81,51 @@ function checkNormalizedPath(norm: string, opts: DenylistOptions): string | null
     return 'Windows registry hive paths are permanently protected.';
   }
 
-  // 3. Program Files (64-bit & 32-bit)
+  // 3. Program Files (64-bit & 32-bit) on ANY volume
+  const targetDriveMatch = /^([a-z]:)\\/.exec(norm);
+  const targetDrive = targetDriveMatch ? targetDriveMatch[1] : drive;
+
   if (
-    isSameOrChild(norm, `${drive}\\program files`) ||
-    isSameOrChild(norm, `${drive}\\program files (x86)`)
+    isSameOrChild(norm, `${targetDrive}\\program files`) ||
+    isSameOrChild(norm, `${targetDrive}\\program files (x86)`)
   ) {
     return 'Program Files directories are permanently protected.';
   }
 
-  // 4. Windows system folders (with explicit narrow allowlist for known Windows cache sub-paths)
-  const windowsRoot = `${drive}\\windows`;
+  // 4. Windows system folders on ANY volume (narrow cache allowlist applies only on systemDrive)
+  const targetWindowsRoot = `${targetDrive}\\windows`;
+  const systemWindowsRoot = `${drive}\\windows`;
   const allowedWindowsCaches = [
-    `${windowsRoot}\\temp`,
-    `${windowsRoot}\\softwaredistribution\\download`,
-    `${windowsRoot}\\serviceprofiles\\networkservice\\appdata\\local\\microsoft\\windows\\deliveryoptimization\\cache`,
-    `${windowsRoot}\\minidump`,
-    `${windowsRoot}\\memory.dmp`,
+    `${systemWindowsRoot}\\temp`,
+    `${systemWindowsRoot}\\softwaredistribution\\download`,
+    `${systemWindowsRoot}\\serviceprofiles\\networkservice\\appdata\\local\\microsoft\\windows\\deliveryoptimization\\cache`,
+    `${systemWindowsRoot}\\minidump`,
+    `${systemWindowsRoot}\\memory.dmp`,
   ];
 
-  if (norm === windowsRoot) {
+  if (norm === targetWindowsRoot) {
     return 'Windows root directory is permanently protected.';
   }
 
-  if (isSameOrChild(norm, windowsRoot)) {
+  if (isSameOrChild(norm, targetWindowsRoot)) {
     // WinSxS is explicitly blocked from direct file deletion (must use official DISM only)
-    if (isSameOrChild(norm, `${windowsRoot}\\winsxs`)) {
+    if (isSameOrChild(norm, `${targetWindowsRoot}\\winsxs`)) {
       return 'WinSxS cannot be deleted directly; use official DISM component cleanup only.';
     }
-    const isAllowedSubCache = allowedWindowsCaches.some((allowed) => isSameOrChild(norm, allowed));
+    const isAllowedSubCache =
+      targetDrive === drive && allowedWindowsCaches.some((allowed) => isSameOrChild(norm, allowed));
     if (!isAllowedSubCache) {
       return 'Windows system folders are permanently protected.';
     }
   }
 
-  // 5. Boot / Recovery / System Volume Information
+  // 5. Boot / Recovery / System Volume Information on ANY volume
   const protectedRootFolders = [
-    `${drive}\\boot`,
-    `${drive}\\recovery`,
-    `${drive}\\system volume information`,
-    `${drive}\\perflogs`,
-    `${drive}\\programdata\\microsoft\\windows\\start menu`,
+    `${targetDrive}\\boot`,
+    `${targetDrive}\\recovery`,
+    `${targetDrive}\\system volume information`,
+    `${targetDrive}\\perflogs`,
+    `${targetDrive}\\programdata\\microsoft\\windows\\start menu`,
   ];
   for (const folder of protectedRootFolders) {
     if (isSameOrChild(norm, folder)) {

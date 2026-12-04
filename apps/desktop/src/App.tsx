@@ -29,6 +29,7 @@ import type {
   ScanCategory,
   ScanResult,
   SystemTelemetry,
+  WindowsDriveInfo,
 } from '@mevore/core';
 import { formatBytes, formatShortAge, getMevoreBridge } from './api';
 import { CommandPalette } from './components/CommandPalette';
@@ -89,6 +90,8 @@ export const App: React.FC = () => {
   const [lowDiskThresholdGb, setLowDiskThresholdGb] = useState(40);
   const [autoMode, setAutoMode] = useState(false);
 
+  const [drives, setDrives] = useState<WindowsDriveInfo[]>([]);
+  const [activeDrive, setActiveDrive] = useState<string>('C:\\');
   const [disk, setDisk] = useState<DiskSpaceSnapshot | null>(null);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -134,32 +137,49 @@ export const App: React.FC = () => {
     setSelectedIds(next);
   }, []);
 
-  const runScan = useCallback(async () => {
-    setScanning(true);
-    setToast(null);
-    try {
-      const res = await bridge.scan({ provider: agentProvider });
-      setScanResult(res);
-      applyLevelSelection(res.candidates, level);
-    } finally {
-      setScanning(false);
-    }
-  }, [bridge, agentProvider, level, applyLevelSelection]);
+  const runScan = useCallback(
+    async (driveOverride?: string) => {
+      setScanning(true);
+      setToast(null);
+      try {
+        const res = await bridge.scan({ provider: agentProvider }, driveOverride ?? activeDrive);
+        setScanResult(res);
+        applyLevelSelection(res.candidates, level);
+      } finally {
+        setScanning(false);
+      }
+    },
+    [bridge, agentProvider, activeDrive, level, applyLevelSelection]
+  );
 
   const refreshMeta = useCallback(async () => {
-    const [d, t, a, j, isDemo] = await Promise.all([
-      bridge.getDiskSpace(),
+    const [driveList, d, t, a, j, isDemo] = await Promise.all([
+      bridge.listDrives ? bridge.listDrives() : Promise.resolve([]),
+      bridge.getDiskSpace(activeDrive),
       bridge.getTelemetry(),
       bridge.getInstalledApps(),
       bridge.getJournal(),
       bridge.isDemoMode ? bridge.isDemoMode() : Promise.resolve(false),
     ]);
+    setDrives(driveList);
     setDisk(d);
     setTelemetry(t);
     setApps(a);
     setJournal(j);
     setDemoMode(isDemo);
-  }, [bridge]);
+  }, [bridge, activeDrive]);
+
+  const handleSelectDrive = useCallback(
+    async (drive: string) => {
+      setActiveDrive(drive);
+      setAlertDismissed(false);
+      await bridge.setActiveDrive?.(drive);
+      const snap = await bridge.getDiskSpace(drive);
+      setDisk(snap);
+      await runScan(drive);
+    },
+    [bridge, runScan]
+  );
 
   useEffect(() => {
     void refreshMeta();
@@ -423,7 +443,7 @@ export const App: React.FC = () => {
           <div className="mv-alert" role="alert">
             <span className="mv-status-dot red" aria-hidden="true" />
             <div className="mv-alert-text">
-              <b>Low disk on C:</b>
+              <b>Low disk on {activeDrive.replace(/\\$/, '')}:</b>
               <span className="num">
                 {disk ? formatBytes(disk.freeBytes) : '...'} left · {formatBytes(selectedTotalBytes)} ready
               </span>
@@ -442,7 +462,23 @@ export const App: React.FC = () => {
         {/* Drive Hero + 60-Tick Bar */}
         <section className="mv-disk">
           <div className="mv-disk-head">
-            <b>Local Disk (C:)</b>
+            {drives.length > 1 ? (
+              <button
+                type="button"
+                className="mv-chip"
+                title="Switch active drive (or use Ctrl+K)"
+                onClick={() => {
+                  const idx = drives.findIndex((d) => d.drive.toLowerCase() === activeDrive.toLowerCase());
+                  const next = drives[(idx + 1) % drives.length];
+                  if (next) void handleSelectDrive(next.drive);
+                }}
+              >
+                {(drives.find((d) => d.drive.toLowerCase() === activeDrive.toLowerCase())?.label || 'Local Disk')}{' '}
+                ({activeDrive.replace(/\\$/, '')}) ▾
+              </button>
+            ) : (
+              <b>Local Disk ({activeDrive.replace(/\\$/, '')})</b>
+            )}
             <span className="num">
               {disk ? `${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}` : 'Reading drive...'}
             </span>
@@ -970,6 +1006,7 @@ export const App: React.FC = () => {
           apps={apps}
           processes={telemetry?.processes ?? []}
           candidates={scanResult?.candidates ?? []}
+          drives={drives}
           onScan={() => void runScan()}
           onToggleDryRun={() => setDryRun((v) => !v)}
           onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
@@ -987,6 +1024,7 @@ export const App: React.FC = () => {
           }}
           onRunDismDryRun={() => void handleRunDism()}
           onRevealPath={(targetPath) => void handleReveal(targetPath)}
+          onSelectDrive={(drive) => void handleSelectDrive(drive)}
         />
 
         <SettingsSheet

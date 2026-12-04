@@ -11,6 +11,7 @@ import type {
   ShellActionResult,
   SystemTelemetry,
   TrustedDeleteRequest,
+  WindowsDriveInfo,
 } from '@mevore/core';
 
 export interface MevoreBridge {
@@ -19,8 +20,10 @@ export interface MevoreBridge {
   closeWindow?(): Promise<void>;
   setTheme?(theme: 'light' | 'dark'): Promise<void>;
   setThreshold?(thresholdGb: number): Promise<void>;
-  getDiskSpace(): Promise<DiskSpaceSnapshot>;
-  scan(config: AgentConfig): Promise<ScanResult>;
+  listDrives?(): Promise<WindowsDriveInfo[]>;
+  setActiveDrive?(drive: string): Promise<void>;
+  getDiskSpace(drive?: string): Promise<DiskSpaceSnapshot>;
+  scan(config: AgentConfig, drive?: string): Promise<ScanResult>;
   executeDelete(req: Omit<TrustedDeleteRequest, 'journalPath'>): Promise<DeleteSummary>;
   runDism(dryRun: boolean): Promise<DismCleanupResult>;
   getTelemetry(): Promise<SystemTelemetry>;
@@ -70,12 +73,35 @@ const previewBridge: MevoreBridge = {
   async isDemoMode() {
     return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1';
   },
-  async getDiskSpace() {
+  async listDrives() {
+    return [
+      {
+        drive: 'C:\\',
+        label: 'Local Disk',
+        kind: 'fixed',
+        totalBytes: 476 * GB,
+        freeBytes: 34.2 * GB,
+        usedBytes: 441.8 * GB,
+        isSystemDrive: true,
+      },
+      {
+        drive: 'D:\\',
+        label: 'Games & Projects',
+        kind: 'fixed',
+        totalBytes: 1000 * GB,
+        freeBytes: 218.5 * GB,
+        usedBytes: 781.5 * GB,
+        isSystemDrive: false,
+      },
+    ];
+  },
+  async getDiskSpace(drive = 'C:\\') {
+    const isD = drive.toUpperCase().startsWith('D:');
     return {
-      drive: 'C:\\',
-      totalBytes: 476 * GB,
-      freeBytes: 34.2 * GB,
-      usedBytes: 441.8 * GB,
+      drive: isD ? 'D:\\' : 'C:\\',
+      totalBytes: (isD ? 1000 : 476) * GB,
+      freeBytes: (isD ? 218.5 : 34.2) * GB,
+      usedBytes: (isD ? 781.5 : 441.8) * GB,
       checkedAtIso: new Date().toISOString(),
     };
   },

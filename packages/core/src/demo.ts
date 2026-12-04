@@ -1,3 +1,4 @@
+import type { WindowsDriveInfo } from './drives.js';
 import type {
   DeleteMode,
   DeleteSummary,
@@ -314,11 +315,45 @@ export function createDemoInstalledApps(): InstalledApp[] {
   ];
 }
 
+export function createDemoDrives(): WindowsDriveInfo[] {
+  return [
+    {
+      drive: 'C:\\',
+      label: 'Local Disk (Demo)',
+      kind: 'fixed',
+      totalBytes: 512 * GB,
+      freeBytes: 38.4 * GB,
+      usedBytes: 473.6 * GB,
+      isSystemDrive: true,
+    },
+    {
+      drive: 'D:\\',
+      label: 'Games & Projects (Demo)',
+      kind: 'fixed',
+      totalBytes: 1024 * GB,
+      freeBytes: 214.0 * GB,
+      usedBytes: 810.0 * GB,
+      isSystemDrive: false,
+    },
+  ];
+}
+
 export function createDemoSessionState() {
   const scan = createDemoScanResult();
+  const drives = createDemoDrives();
   const journal: JournalEntry[] = [];
   return {
-    getDiskSpace: () => createDemoDiskSnapshot(),
+    getDrives: () => drives,
+    getDiskSpace: (drive = 'C:\\') => {
+      const match = drives.find((d) => d.drive.toLowerCase() === drive.toLowerCase()) ?? drives[0];
+      return {
+        drive: `${match.drive} (Demo)`,
+        totalBytes: match.totalBytes,
+        freeBytes: match.freeBytes,
+        usedBytes: match.usedBytes,
+        checkedAtIso: new Date().toISOString(),
+      };
+    },
     getScan: () => scan,
     getTelemetry: () => createDemoTelemetry(),
     getApps: () => createDemoInstalledApps(),
