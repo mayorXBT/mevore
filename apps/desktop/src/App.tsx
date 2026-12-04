@@ -113,7 +113,7 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [uninstallPreview, setUninstallPreview] = useState<InstalledApp | null>(null);
   const [uninstallStageDone, setUninstallStageDone] = useState(false);
-  const [selectedLeftoverIdx, setSelectedLeftoverIdx] = useState<Set<number>>(new Set());
+  const [selectedLeftoverIds, setSelectedLeftoverIds] = useState<Set<string>>(new Set());
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lastRestorable, setLastRestorable] = useState<{
@@ -1071,7 +1071,7 @@ export const App: React.FC = () => {
               onClick={() => {
                 setUninstallPreview(null);
                 setUninstallStageDone(false);
-                setSelectedLeftoverIdx(new Set());
+                setSelectedLeftoverIds(new Set());
               }}
               aria-hidden="true"
             />
@@ -1090,9 +1090,10 @@ export const App: React.FC = () => {
                   </div>
                 </div>
                 {uninstallPreview.leftovers.map((l, idx) => {
-                  const checked = selectedLeftoverIdx.has(idx);
+                  const loId = l.id ?? `idx_${idx}`;
+                  const checked = selectedLeftoverIds.has(loId);
                   return (
-                    <div key={idx} className="mv-row">
+                    <div key={loId} className="mv-row">
                       <button
                         type="button"
                         role="checkbox"
@@ -1100,10 +1101,10 @@ export const App: React.FC = () => {
                         aria-label={`Select leftover ${l.location}`}
                         className="mv-cb"
                         onClick={() =>
-                          setSelectedLeftoverIdx((prev) => {
+                          setSelectedLeftoverIds((prev) => {
                             const next = new Set(prev);
-                            if (next.has(idx)) next.delete(idx);
-                            else next.add(idx);
+                            if (next.has(loId)) next.delete(loId);
+                            else next.add(loId);
                             return next;
                           })
                         }
@@ -1137,7 +1138,7 @@ export const App: React.FC = () => {
                     onClick={() => {
                       setUninstallPreview(null);
                       setUninstallStageDone(false);
-                      setSelectedLeftoverIdx(new Set());
+                      setSelectedLeftoverIds(new Set());
                     }}
                   >
                     Close
@@ -1147,13 +1148,19 @@ export const App: React.FC = () => {
                       type="button"
                       className="mv-primary"
                       onClick={() => {
-                        void bridge.uninstallStage1?.(uninstallPreview, dryRun).then((res) => {
+                        void bridge.uninstallStage1?.(uninstallPreview.id, dryRun).then((res) => {
                           if (res) {
                             setToast(res.reason);
                             if (res.ok) {
                               setUninstallPreview({ ...uninstallPreview, leftovers: res.remainingLeftovers });
                               setUninstallStageDone(true);
-                              setSelectedLeftoverIdx(new Set(res.remainingLeftovers.map((_, i) => i)));
+                              setSelectedLeftoverIds(
+                                new Set(
+                                  res.remainingLeftovers
+                                    .map((lo) => lo.id)
+                                    .filter((id): id is string => Boolean(id))
+                                )
+                              );
                             }
                           }
                         });
@@ -1165,26 +1172,26 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       className="mv-primary"
-                      disabled={selectedLeftoverIdx.size === 0}
+                      disabled={selectedLeftoverIds.size === 0}
                       onClick={() => {
-                        const chosen = uninstallPreview.leftovers.filter((_, i) => selectedLeftoverIdx.has(i));
-                        void bridge.uninstallStage2?.(uninstallPreview, chosen, dryRun).then(async (res) => {
+                        const chosenIds = Array.from(selectedLeftoverIds);
+                        void bridge.uninstallStage2?.(uninstallPreview.id, chosenIds, dryRun).then(async (res) => {
                           const j = await bridge.getJournal();
                           setJournal(j);
                           if (res) {
                             setToast(
                               res.simulated
                                 ? `Simulated leftover cleanup (${formatBytes(res.freedBytes)})`
-                                : `Cleaned ${chosen.length} leftovers (${formatBytes(res.freedBytes)})`
+                                : `Cleaned ${chosenIds.length} leftovers (${formatBytes(res.freedBytes)})`
                             );
                           }
                           setUninstallPreview(null);
                           setUninstallStageDone(false);
-                          setSelectedLeftoverIdx(new Set());
+                          setSelectedLeftoverIds(new Set());
                         });
                       }}
                     >
-                      Clean leftovers ({selectedLeftoverIdx.size})
+                      Clean leftovers ({selectedLeftoverIds.size})
                     </button>
                   )}
                 </div>

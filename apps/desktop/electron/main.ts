@@ -6,7 +6,6 @@ import {
   buildDefaultWindowsTargets,
   buildSecondaryDriveTargets,
   checkForMevoreUpdate,
-  cleanupAppLeftovers,
   CliAgentBridge,
   collectSystemStorageReports,
   collectWindowsTelemetry,
@@ -20,15 +19,13 @@ import {
   readJournalEntries,
   restoreFromRecycleBin,
   revealInExplorer,
-  runAppUninstaller,
   runDismComponentCleanup,
   runElevatedDism,
   ScanSessionStore,
   scanTargets,
   terminateUserProcess,
+  UninstallSessionStore,
   type AgentConfig,
-  type AppLeftover,
-  type InstalledApp,
   type TrustedDeleteRequest,
 } from '@mevore/core';
 
@@ -42,6 +39,7 @@ let tray: Tray | null = null;
 let watcher: FreeSpaceWatcher | null = null;
 let latestFreeGbText = 'Checking disk...';
 const scanSession = new ScanSessionStore();
+const uninstallSession = new UninstallSessionStore();
 
 function getJournalPath(): string {
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -204,7 +202,12 @@ function registerIpc() {
   ipcMain.handle('mevore:apps', async () => {
     if (demoSession) return demoSession.getApps();
     const env = getDefaultWindowsEnv();
-    return listWindowsInstalledApps({ appData: env.appData, localAppData: env.localAppData });
+    const installed = await listWindowsInstalledApps({
+      appData: env.appData,
+      localAppData: env.localAppData,
+    });
+    uninstallSession.recordApps(installed);
+    return installed;
   });
 
   ipcMain.handle('mevore:journal', async () => {
@@ -265,15 +268,20 @@ function registerIpc() {
     });
   });
 
-  ipcMain.handle('mevore:uninstallStage1', async (_event, targetApp: InstalledApp, dryRun?: boolean) => {
+  ipcMain.handle('mevore:uninstallStage1', async (_event, appId: string, dryRun?: boolean) => {
+    const safeAppId = typeof appId === 'string' ? appId : '';
+    if (demoSession) {
+      return demoSession.simulateUninstallStage1(safeAppId);
+    }
     const env = getDefaultWindowsEnv();
-    return runAppUninstaller(
+    // Trust boundary: accept ONLY appId; uninstall command is resolved solely from main-process uninstallSession.
+    return uninstallSession.executeStage1(
       {
-        app: targetApp,
+        appId: safeAppId,
         appData: env.appData,
         localAppData: env.localAppData,
+        journalPath: getJournalPath(),
         dryRun: Boolean(dryRun),
-        demo: Boolean(demoSession),
       },
       { denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive } }
     );
@@ -281,17 +289,24 @@ function registerIpc() {
 
   ipcMain.handle(
     'mevore:uninstallStage2',
-    async (_event, targetApp: InstalledApp, leftovers: AppLeftover[], dryRun?: boolean) => {
+    async (_event, appId: string, leftoverIds: string[], dryRun?: boolean) => {
+      const safeAppId = typeof appId === 'string' ? appId : '';
+      const safeLeftoverIds = Array.isArray(leftoverIds)
+        ? leftoverIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      if (demoSession) {
+        return demoSession.simulateUninstallStage2(safeAppId, safeLeftoverIds);
+      }
       const env = getDefaultWindowsEnv();
       const backupDir = path.join(env.localAppData, 'Mevore', 'backups');
-      return cleanupAppLeftovers(
+      // Trust boundary: accept ONLY appId and leftoverIds; folder paths and HKCU keys come solely from uninstallSession.
+      return uninstallSession.executeStage2(
         {
-          app: targetApp,
-          leftovers,
+          appId: safeAppId,
+          leftoverIds: safeLeftoverIds,
           backupDir,
           journalPath: getJournalPath(),
           dryRun: Boolean(dryRun),
-          demo: Boolean(demoSession),
         },
         { denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive } }
       );

@@ -8,6 +8,7 @@ import {
   cleanupAppLeftovers,
   isAllowedUserRegistryKey,
   runAppUninstaller,
+  UninstallSessionStore,
 } from '../src/uninstaller.js';
 
 const tempDirs: string[] = [];
@@ -164,5 +165,217 @@ describe('guided uninstaller (two-stage)', () => {
     expect(fs.existsSync(summary.backupFiles[0])).toBe(true);
     expect(summary.results.find((r) => r.path === 'HKLM\\Software\\SampleTool')?.status).toBe('blocked_policy');
     expect(readJournalEntries(journalPath)).toHaveLength(3);
+  });
+});
+
+describe('UninstallSessionStore main-process trust boundary', () => {
+  it('rejects unknown appId in Stage 1 and Stage 2 and journals blocked_policy', async () => {
+    const root = createTempDir();
+    const journalPath = path.join(root, 'logs', 'journal.jsonl');
+    const store = new UninstallSessionStore();
+    store.recordApps([sampleApp]);
+
+    const uninstallRunner = vi.fn();
+    const s1 = await store.executeStage1(
+      {
+        appId: 'forged_unknown_app',
+        appData: path.join(root, 'Roaming'),
+        localAppData: path.join(root, 'Local'),
+        journalPath,
+        dryRun: false,
+      },
+      { uninstallRunner }
+    );
+    expect(s1.ok).toBe(false);
+    expect(s1.reason).toContain('not in the latest installed apps scan');
+    expect(uninstallRunner).not.toHaveBeenCalled();
+
+    const recycleFn = vi.fn();
+    const regRunner = vi.fn();
+    const s2 = await store.executeStage2(
+      {
+        appId: 'forged_unknown_app',
+        leftoverIds: ['forged_leftover_1'],
+        backupDir: path.join(root, 'backups'),
+        journalPath,
+        dryRun: false,
+      },
+      { recycleFn, regRunner }
+    );
+    expect(s2.ok).toBe(false);
+    expect(s2.results[0].status).toBe('blocked_policy');
+    expect(recycleFn).not.toHaveBeenCalled();
+    expect(regRunner).not.toHaveBeenCalled();
+
+    const entries = readJournalEntries(journalPath);
+    expect(entries.length).toBeGreaterThanOrEqual(2);
+    expect(entries.every((e) => e.status === 'blocked_policy')).toBe(true);
+  });
+
+  it('ignores forged uninstall commands mutated after scan and uses only stored main-process record', async () => {
+    const root = createTempDir();
+    const appData = path.join(root, 'Roaming');
+    const localAppData = path.join(root, 'Local');
+    const journalPath = path.join(root, 'logs', 'journal.jsonl');
+
+    const mutableApp: InstalledApp = {
+      ...sampleApp,
+      uninstallString: '"C:\\Users\\demo\\AppData\\Local\\SampleTool\\uninstall.exe"',
+      leftovers: [],
+    };
+    const store = new UninstallSessionStore();
+    store.recordApps([mutableApp]);
+
+    // Simulate a compromised caller mutating the uninstallString after scan
+    mutableApp.uninstallString = 'cmd.exe /c del /f /q C:\\Windows\\System32\\*';
+
+    const uninstallRunner = vi.fn().mockResolvedValue({ ok: true, detail: 'Uninstalled.' });
+    const res = await store.executeStage1(
+      {
+        appId: mutableApp.id,
+        appData,
+        localAppData,
+        journalPath,
+        dryRun: false,
+      },
+      { uninstallRunner }
+    );
+
+    expect(res.ok).toBe(true);
+    expect(uninstallRunner).toHaveBeenCalledTimes(1);
+    expect(uninstallRunner).toHaveBeenCalledWith(
+      '"C:\\Users\\demo\\AppData\\Local\\SampleTool\\uninstall.exe"'
+    );
+    expect(uninstallRunner).not.toHaveBeenCalledWith(mutableApp.uninstallString);
+  });
+
+  it('rejects unknown leftoverIds and ignores forged folder paths or registry keys', async () => {
+    const root = createTempDir();
+    const appData = path.join(root, 'Roaming');
+    const legitimateDir = path.join(appData, 'SampleTool');
+    const forgedDir = path.join(appData, 'OtherAppKeepMe');
+    const backupDir = path.join(root, 'backups');
+    const journalPath = path.join(root, 'logs', 'journal.jsonl');
+
+    fs.mkdirSync(legitimateDir, { recursive: true });
+    fs.mkdirSync(forgedDir, { recursive: true });
+    fs.writeFileSync(path.join(legitimateDir, 'cache.dat'), 'old');
+    fs.writeFileSync(path.join(forgedDir, 'keep.dat'), 'important');
+
+    const appWithLeftovers: InstalledApp = {
+      ...sampleApp,
+      leftovers: [
+        {
+          id: 'lo_folder_1',
+          kind: 'appdata',
+          location: legitimateDir,
+          sizeBytes: 3,
+          safePreviewNote: 'folder',
+        },
+        {
+          id: 'lo_reg_1',
+          kind: 'registry',
+          location: 'HKCU\\Software\\SampleTool',
+          sizeBytes: 0,
+          safePreviewNote: 'reg',
+        },
+      ],
+    };
+
+    const store = new UninstallSessionStore();
+    store.recordApps([appWithLeftovers]);
+
+    // Mutate caller's leftover objects with forged folder path and forged HKLM key
+    appWithLeftovers.leftovers[0].location = forgedDir;
+    appWithLeftovers.leftovers[1].location = 'HKLM\\Software\\Microsoft\\Windows';
+
+    const recycleFn = vi.fn().mockResolvedValue(undefined);
+    const regRunner = vi.fn().mockImplementation(async (args: string[]) => {
+      if (args[0] === 'export') {
+        fs.writeFileSync(args[2], 'Windows Registry Editor Version 5.00\r\n', 'utf8');
+      }
+      return { ok: true, output: 'ok' };
+    });
+
+    const summary = await store.executeStage2(
+      {
+        appId: appWithLeftovers.id,
+        leftoverIds: ['lo_folder_1', 'lo_reg_1', 'forged_id_not_in_scan'],
+        backupDir,
+        journalPath,
+        dryRun: false,
+      },
+      {
+        recycleFn,
+        regRunner,
+        denylistOptions: { userProfile: root, systemDrive: 'C:' },
+      }
+    );
+
+    // Must recycle ONLY the stored legitimateDir, never forgedDir
+    expect(recycleFn).toHaveBeenCalledTimes(1);
+    expect(recycleFn).toHaveBeenCalledWith(legitimateDir);
+    expect(recycleFn).not.toHaveBeenCalledWith(forgedDir);
+
+    // Must export & delete ONLY the stored HKCU key, never HKLM
+    expect(regRunner).toHaveBeenCalledWith(expect.arrayContaining(['export', 'HKCU\\Software\\SampleTool']));
+    expect(regRunner).toHaveBeenCalledWith(expect.arrayContaining(['delete', 'HKCU\\Software\\SampleTool']));
+    expect(regRunner).not.toHaveBeenCalledWith(expect.arrayContaining(['HKLM\\Software\\Microsoft\\Windows']));
+
+    // Unknown leftoverId must be refused and journaled as blocked_policy
+    const unknownRes = summary.results.find((r) => r.id === 'forged_id_not_in_scan');
+    expect(unknownRes?.status).toBe('blocked_policy');
+    expect(readJournalEntries(journalPath)).toHaveLength(3);
+  });
+
+  it('blocks a leftover folder swapped to a protected directory via symlink/junction after scan', async () => {
+    const root = createTempDir();
+    const fakeDocs = path.join(root, 'Documents');
+    const leftoverDir = path.join(root, 'AppData', 'Roaming', 'SampleTool');
+    const journalPath = path.join(root, 'logs', 'journal.jsonl');
+
+    fs.mkdirSync(fakeDocs, { recursive: true });
+    fs.writeFileSync(path.join(fakeDocs, 'keep.txt'), 'secret');
+    fs.mkdirSync(leftoverDir, { recursive: true });
+    fs.writeFileSync(path.join(leftoverDir, 'a.tmp'), 'tmp');
+
+    const store = new UninstallSessionStore();
+    store.recordApps([
+      {
+        ...sampleApp,
+        leftovers: [
+          {
+            id: 'lo_swap_1',
+            kind: 'appdata',
+            location: leftoverDir,
+            sizeBytes: 3,
+            safePreviewNote: 'folder',
+          },
+        ],
+      },
+    ]);
+
+    // Swap leftoverDir with symlink/junction to protected Documents
+    fs.rmSync(leftoverDir, { recursive: true, force: true });
+    fs.symlinkSync(fakeDocs, leftoverDir, process.platform === 'win32' ? 'junction' : 'dir');
+
+    const recycleFn = vi.fn();
+    const summary = await store.executeStage2(
+      {
+        appId: sampleApp.id,
+        leftoverIds: ['lo_swap_1'],
+        backupDir: path.join(root, 'backups'),
+        journalPath,
+        dryRun: false,
+      },
+      {
+        recycleFn,
+        denylistOptions: { userProfile: root, systemDrive: 'C:' },
+      }
+    );
+
+    expect(recycleFn).not.toHaveBeenCalled();
+    expect(summary.results[0].status).toBe('blocked_denylist');
+    expect(fs.existsSync(path.join(fakeDocs, 'keep.txt'))).toBe(true);
   });
 });
