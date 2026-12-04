@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildDefaultWindowsTargets,
   buildSecondaryDriveTargets,
+  checkForMevoreUpdate,
   CliAgentBridge,
   collectSystemStorageReports,
   collectWindowsTelemetry,
@@ -241,6 +242,24 @@ function registerIpc() {
       });
     }
   );
+
+  ipcMain.handle('mevore:getLaunchAtSignIn', async () => {
+    if (demoSession) return false;
+    return Boolean(app.getLoginItemSettings().openAtLogin);
+  });
+
+  ipcMain.handle('mevore:setLaunchAtSignIn', async (_event, enabled: boolean) => {
+    if (demoSession) return false;
+    app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
+    return Boolean(app.getLoginItemSettings().openAtLogin);
+  });
+
+  ipcMain.handle('mevore:checkUpdates', async () => {
+    return checkForMevoreUpdate({
+      currentVersion: app.getVersion() || '0.1.0',
+      demo: Boolean(demoSession),
+    });
+  });
 }
 
 app.whenReady().then(() => {

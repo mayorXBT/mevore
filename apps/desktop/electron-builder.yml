@@ -1,0 +1,37 @@
+appId: com.mayorxbt.mevore
+productName: Mevore
+copyright: Copyright © 2026 mayorXBT
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  # Optional Authenticode signing plugs in via CSC_LINK / CSC_KEY_PASSWORD
+  # or Azure Trusted Signing environment variables in CI.
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createStartMenuShortcut: true
+  createDesktopShortcut: false
+  shortcutName: Mevore
+  artifactName: Mevore-Setup-${version}-${arch}.${ext}
+portable:
+  artifactName: Mevore-Portable-${version}-${arch}.${ext}
+appx:
+  applicationId: Mevore
+  identityName: mayorXBT.Mevore
+  publisherDisplayName: mayorXBT
+  displayName: Mevore
+  artifactName: Mevore-${version}-${arch}.${ext}

@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('mevoreApi', {
     deletedAtIso?: string;
     dryRun?: boolean;
   }) => ipcRenderer.invoke('mevore:restore', req),
+  getLaunchAtSignIn: () => ipcRenderer.invoke('mevore:getLaunchAtSignIn'),
+  setLaunchAtSignIn: (enabled: boolean) => ipcRenderer.invoke('mevore:setLaunchAtSignIn', enabled),
+  checkUpdates: () => ipcRenderer.invoke('mevore:checkUpdates'),
   onTriggerScan: (cb: () => void) => {
     const listener = () => cb();
     ipcRenderer.on('mevore:trigger-scan', listener);
