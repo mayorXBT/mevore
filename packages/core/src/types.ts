@@ -137,6 +137,8 @@ export interface JournalEntry {
   sizeBytes: number;
   status: DeleteItemResult['status'] | 'restored' | 'uninstall_started' | 'settings_updated';
   reason: string;
+  /** Short trace hash for settings updates (never stores raw command text). */
+  commandHash?: string;
 }
 
 export interface DiskSpaceSnapshot {
