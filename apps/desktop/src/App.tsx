@@ -1066,7 +1066,11 @@ export const App: React.FC = () => {
           lowDiskThresholdGb={lowDiskThresholdGb}
           onChangeThreshold={setLowDiskThresholdGb}
           autoMode={autoMode}
-          onToggleAutoMode={() => setAutoMode((v) => !v)}
+          onToggleAutoMode={() => {
+            const next = !autoMode;
+            setAutoMode(next);
+            void bridge.setScheduledRoutine?.({ enabled: next }, dryRun);
+          }}
           launchAtSignIn={launchAtSignIn}
           onToggleLaunchAtSignIn={() => {
             const next = !launchAtSignIn;

@@ -10,6 +10,7 @@ import type {
   JournalEntry,
   ScanCandidate,
   ScanResult,
+  ScheduledRoutineConfig,
   ShellActionResult,
   Stage1UninstallResult,
   Stage2CleanupResult,
@@ -48,6 +49,7 @@ export interface MevoreBridge {
   checkUpdates?(): Promise<VersionCheckResult>;
   uninstallStage1?(app: InstalledApp, dryRun?: boolean): Promise<Stage1UninstallResult>;
   uninstallStage2?(app: InstalledApp, leftovers: AppLeftover[], dryRun?: boolean): Promise<Stage2CleanupResult>;
+  setScheduledRoutine?(cfg: Partial<ScheduledRoutineConfig>, dryRun?: boolean): Promise<ScheduledRoutineConfig>;
   onTriggerScan(cb: () => void): () => void;
   onScanProgress?(cb: (progress: EvaluationProgress) => void): () => void;
 }
@@ -568,6 +570,13 @@ const previewBridge: MevoreBridge = {
       freedBytes: leftovers.reduce((s, l) => s + l.sizeBytes, 0),
       backupFiles: [],
       results: [],
+    };
+  },
+  async setScheduledRoutine(cfg) {
+    return {
+      enabled: Boolean(cfg.enabled),
+      cadence: 'weekly',
+      approvedCategories: cfg.approvedCategories ?? ['temp', 'package_cache', 'shader_cache'],
     };
   },
   onTriggerScan() {

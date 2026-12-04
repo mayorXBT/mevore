@@ -18,3 +18,5 @@ export * from './apps.js';
 export * from './uninstaller.js';
 export * from './telemetry.js';
 export * from './versionCheck.js';
+export * from './cli.js';
+export * from './scheduler.js';

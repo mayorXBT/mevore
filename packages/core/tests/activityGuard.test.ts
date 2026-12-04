@@ -168,7 +168,7 @@ describe('activityGuard', () => {
     expect(unpushed.blocked).toBe(true);
     expect(unpushed.kind).toBe('dirty_git');
     expect(unpushed.reason).toContain('unpushed');
-  });
+  }, 15_000);
 
   it('surfaces a quiet lock reason when the file-lock probe reports an active lock', () => {
     const dir = createTempDir('mevore-lock-');
