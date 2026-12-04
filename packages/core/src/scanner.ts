@@ -59,6 +59,7 @@ export function getDefaultWindowsEnv(): WindowsEnvPaths {
 export function buildDefaultWindowsTargets(env: WindowsEnvPaths = getDefaultWindowsEnv()): ScanTargetDefinition[] {
   const { tempDir, userProfile, localAppData, appData, systemDrive } = env;
   const winDir = `${systemDrive}\\Windows`;
+  const joinUser = /^[a-z]:/i.test(userProfile) ? path.win32.join : path.join;
 
   return [
     {
@@ -162,11 +163,11 @@ export function buildDefaultWindowsTargets(env: WindowsEnvPaths = getDefaultWind
       category: 'shader_cache',
       groupTitle: 'GPU & game shader caches (NVIDIA / AMD / DirectX)',
       paths: [
-        path.win32.join(localAppData, 'NVIDIA', 'DXCache'),
-        path.win32.join(localAppData, 'NVIDIA', 'GLCache'),
-        path.win32.join(localAppData, 'AMD', 'DxCache'),
-        path.win32.join(localAppData, 'D3DSCache'),
-        path.win32.join(localAppData, 'Steam', 'shadercache'),
+        joinUser(localAppData, 'NVIDIA', 'DXCache'),
+        joinUser(localAppData, 'NVIDIA', 'GLCache'),
+        joinUser(localAppData, 'AMD', 'DxCache'),
+        joinUser(localAppData, 'D3DSCache'),
+        joinUser(localAppData, 'Steam', 'shadercache'),
       ],
       defaultLevel: 'safe',
     },
@@ -175,21 +176,21 @@ export function buildDefaultWindowsTargets(env: WindowsEnvPaths = getDefaultWind
       category: 'package_cache',
       groupTitle: 'Package manager caches',
       paths: [
-        path.win32.join(localAppData, 'npm-cache'),
-        path.win32.join(appData, 'npm-cache'),
-        path.win32.join(localAppData, 'pnpm', 'store'),
-        path.win32.join(localAppData, 'Yarn', 'Cache'),
-        path.win32.join(localAppData, 'pip', 'Cache'),
-        path.win32.join(localAppData, 'uv', 'cache'),
-        path.win32.join(userProfile, '.nuget', 'packages'),
-        path.win32.join(userProfile, '.cargo', 'registry', 'cache'),
-        path.win32.join(userProfile, '.gradle', 'caches'),
-        path.win32.join(userProfile, '.m2', 'repository'),
-        path.win32.join(localAppData, 'go-build'),
-        path.win32.join(tempDir, 'WinGet'),
-        path.win32.join(tempDir, 'chocolatey'),
+        joinUser(localAppData, 'npm-cache'),
+        joinUser(appData, 'npm-cache'),
+        joinUser(localAppData, 'pnpm', 'store'),
+        joinUser(localAppData, 'Yarn', 'Cache'),
+        joinUser(localAppData, 'pip', 'Cache'),
+        joinUser(localAppData, 'uv', 'cache'),
+        joinUser(userProfile, '.nuget', 'packages'),
+        joinUser(userProfile, '.cargo', 'registry', 'cache'),
+        joinUser(userProfile, '.gradle', 'caches'),
+        joinUser(userProfile, '.m2', 'repository'),
+        joinUser(localAppData, 'go-build'),
+        joinUser(tempDir, 'WinGet'),
+        joinUser(tempDir, 'chocolatey'),
         path.win32.join(systemDrive, 'ProgramData', 'chocolatey', 'cache'),
-        path.win32.join(userProfile, 'scoop', 'cache'),
+        joinUser(userProfile, 'scoop', 'cache'),
       ],
       defaultLevel: 'safe',
     },
