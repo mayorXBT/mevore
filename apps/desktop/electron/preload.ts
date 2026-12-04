@@ -1,0 +1,23 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { AgentConfig, TrustedDeleteRequest } from '@mevore/core';
+
+contextBridge.exposeInMainWorld('mevoreApi', {
+  isDemoMode: () => ipcRenderer.invoke('mevore:isDemo'),
+  minimizeWindow: () => ipcRenderer.invoke('mevore:minimize'),
+  closeWindow: () => ipcRenderer.invoke('mevore:close'),
+  setTheme: (theme: 'light' | 'dark') => ipcRenderer.invoke('mevore:setTheme', theme),
+  setThreshold: (thresholdGb: number) => ipcRenderer.invoke('mevore:setThreshold', thresholdGb),
+  getDiskSpace: () => ipcRenderer.invoke('mevore:disk'),
+  scan: (config: AgentConfig) => ipcRenderer.invoke('mevore:scan', config),
+  executeDelete: (req: Omit<TrustedDeleteRequest, 'journalPath'>) => ipcRenderer.invoke('mevore:delete', req),
+  runDism: (dryRun: boolean) => ipcRenderer.invoke('mevore:dism', dryRun),
+  getTelemetry: () => ipcRenderer.invoke('mevore:telemetry'),
+  getInstalledApps: () => ipcRenderer.invoke('mevore:apps'),
+  getJournal: () => ipcRenderer.invoke('mevore:journal'),
+  forceQuitProcess: (pid: number, name: string) => ipcRenderer.invoke('mevore:forceQuit', pid, name),
+  onTriggerScan: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on('mevore:trigger-scan', listener);
+    return () => ipcRenderer.off('mevore:trigger-scan', listener);
+  },
+});

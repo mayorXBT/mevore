@@ -1,0 +1,14 @@
+{
+  "name": "mevore-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/core",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "test": "npm test --workspace=@mevore/core",
+    "typecheck": "npm run typecheck --workspace=@mevore/core && npm run typecheck --workspace=@mevore/desktop",
+    "build": "npm run build --workspace=@mevore/core && npm run build --workspace=@mevore/desktop",
+    "dev": "npm run dev --workspace=@mevore/desktop"
+  }
+}

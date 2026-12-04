@@ -1,0 +1,245 @@
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, Tray } from 'electron';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  buildDefaultWindowsTargets,
+  CliAgentBridge,
+  collectWindowsTelemetry,
+  createDemoSessionState,
+  defaultDiskSpaceProvider,
+  evaluateCandidatesWithAgent,
+  FreeSpaceWatcher,
+  getDefaultWindowsEnv,
+  listWindowsInstalledApps,
+  readJournalEntries,
+  runDismComponentCleanup,
+  ScanSessionStore,
+  scanTargets,
+  terminateUserProcess,
+  type AgentConfig,
+  type TrustedDeleteRequest,
+} from '@mevore/core';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const IS_DEMO_MODE = process.argv.includes('--demo');
+const demoSession = IS_DEMO_MODE ? createDemoSessionState() : null;
+
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let watcher: FreeSpaceWatcher | null = null;
+let latestFreeGbText = 'Checking disk...';
+const scanSession = new ScanSessionStore();
+
+function getJournalPath(): string {
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  return path.join(localAppData, 'Mevore', 'logs', 'deletion-journal.jsonl');
+}
+
+function createTrayIcon() {
+  // Minimal 16x16 PNG data URL (original cobalt diamond mark)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+    <rect width="32" height="32" rx="7" fill="#0F172A"/>
+    <path d="M16 5 L26 16 L16 27 L6 16 Z" fill="#2563EB"/>
+    <path d="M16 10 L21 16 L16 22 L11 16 Z" fill="#F8FAFC"/>
+  </svg>`;
+  return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const menu = Menu.buildFromTemplate([
+    { label: `Mevore — ${latestFreeGbText}`, enabled: false },
+    { type: 'separator' },
+    {
+      label: 'Open Mevore',
+      click: () => {
+        if (!mainWindow) createWindow();
+        mainWindow?.show();
+        mainWindow?.focus();
+      },
+    },
+    {
+      label: 'Scan now (Read-only)',
+      click: () => {
+        if (!mainWindow) createWindow();
+        mainWindow?.show();
+        mainWindow?.webContents.send('mevore:trigger-scan');
+      },
+    },
+    { type: 'separator' },
+    { label: 'Quit Mevore', click: () => app.quit() },
+  ]);
+  tray.setContextMenu(menu);
+  tray.setToolTip(`Mevore (${latestFreeGbText})`);
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 452,
+    height: 740,
+    minWidth: 400,
+    minHeight: 580,
+    backgroundColor: '#FFFFFF',
+    title: 'Mevore',
+    titleBarStyle: 'hidden',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function registerIpc() {
+  ipcMain.handle('mevore:isDemo', async () => IS_DEMO_MODE);
+  ipcMain.handle('mevore:minimize', async () => {
+    mainWindow?.minimize();
+  });
+  ipcMain.handle('mevore:close', async () => {
+    mainWindow?.hide();
+  });
+  ipcMain.handle('mevore:setTheme', async (_event, theme: 'light' | 'dark') => {
+    mainWindow?.setBackgroundColor(theme === 'dark' ? '#000000' : '#FFFFFF');
+  });
+  ipcMain.handle('mevore:setThreshold', async (_event, thresholdGb: number) => {
+    watcher?.setThresholdGb(thresholdGb);
+  });
+
+  ipcMain.handle('mevore:disk', async () => {
+    if (demoSession) return demoSession.getDiskSpace();
+    return defaultDiskSpaceProvider('C:\\');
+  });
+
+  ipcMain.handle('mevore:scan', async (_event, agentConfig: AgentConfig) => {
+    // Demo mode must never populate the real scanSession or read the disk.
+    if (demoSession) return demoSession.getScan();
+    const env = getDefaultWindowsEnv();
+    const targets = buildDefaultWindowsTargets(env);
+    const scanResult = scanTargets({
+      targets,
+      denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive },
+    });
+    const bridge = new CliAgentBridge(agentConfig);
+    const evaluated = await evaluateCandidatesWithAgent(scanResult.candidates, bridge);
+    scanSession.recordScan(evaluated);
+    return {
+      ...scanResult,
+      candidates: evaluated,
+    };
+  });
+
+  ipcMain.handle('mevore:delete', async (_event, req: Omit<TrustedDeleteRequest, 'journalPath'>) => {
+    const confirmedIds = Array.isArray(req?.confirmedIds)
+      ? req.confirmedIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    // Demo mode never reaches the real deleter or scanSession.
+    if (demoSession) {
+      return demoSession.simulateDelete(confirmedIds, req?.mode);
+    }
+    const env = getDefaultWindowsEnv();
+    // Trust boundary: accept ONLY confirmedIds and mode flags; paths are resolved solely from main-process scanSession.
+    return scanSession.executeConfirmedDelete(
+      {
+        confirmedIds,
+        mode: req?.mode,
+        allowPermanentDelete: req?.allowPermanentDelete,
+        dryRun: req?.dryRun,
+        journalPath: getJournalPath(),
+      },
+      { denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive } }
+    );
+  });
+
+  ipcMain.handle('mevore:dism', async (_event, dryRun: boolean) => {
+    if (demoSession) return runDismComponentCleanup(true);
+    return runDismComponentCleanup(dryRun);
+  });
+
+  ipcMain.handle('mevore:telemetry', async () => {
+    if (demoSession) return demoSession.getTelemetry();
+    return collectWindowsTelemetry();
+  });
+
+  ipcMain.handle('mevore:apps', async () => {
+    if (demoSession) return demoSession.getApps();
+    const env = getDefaultWindowsEnv();
+    return listWindowsInstalledApps({ appData: env.appData, localAppData: env.localAppData });
+  });
+
+  ipcMain.handle('mevore:journal', async () => {
+    if (demoSession) return demoSession.getJournal();
+    return {
+      journalPath: getJournalPath(),
+      entries: readJournalEntries(getJournalPath())
+        .slice(-100)
+        .sort((a, b) => b.timestampIso.localeCompare(a.timestampIso)),
+    };
+  });
+
+  ipcMain.handle('mevore:forceQuit', async (_event, pid: number, name: string) => {
+    if (demoSession) return { ok: true, reason: `Demo mode: simulated quit of ${name} (PID ${pid}).` };
+    return terminateUserProcess(pid, name);
+  });
+}
+
+app.whenReady().then(() => {
+  registerIpc();
+  createWindow();
+
+  tray = new Tray(createTrayIcon());
+  tray.on('click', () => {
+    if (!mainWindow) createWindow();
+    mainWindow?.show();
+    mainWindow?.focus();
+  });
+  updateTrayMenu();
+
+  if (demoSession) {
+    const snap = demoSession.getDiskSpace();
+    latestFreeGbText = `${(snap.freeBytes / 1024 ** 3).toFixed(1)} GB free (Demo)`;
+    updateTrayMenu();
+    return;
+  }
+
+  watcher = new FreeSpaceWatcher({
+    drive: 'C:\\',
+    thresholdGb: 40,
+    pollIntervalMs: 60_000,
+    onUpdate: (snap) => {
+      const freeGb = (snap.freeBytes / 1024 ** 3).toFixed(1);
+      latestFreeGbText = `${freeGb} GB free on C:`;
+      updateTrayMenu();
+      mainWindow?.webContents.send('mevore:disk-update', snap);
+    },
+    onLowSpace: (snap) => {
+      const freeGb = (snap.freeBytes / 1024 ** 3).toFixed(1);
+      if (Notification.isSupported()) {
+        new Notification({
+          title: 'Mevore: Low disk space on C:',
+          body: `${freeGb} GB free. Open Mevore to review safe cleanup candidates.`,
+        }).show();
+      }
+    },
+  });
+  watcher.start();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    watcher?.stop();
+    app.quit();
+  }
+});
