@@ -4,8 +4,9 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readJournalEntries } from '../src/deleter.js';
 import {
-  buildElevatedCleanupScript,
-  buildElevatedDismScript,
+  buildElevatedCleanupManifest,
+  ELEVATED_CLEANUP_PS_SCRIPT,
+  ELEVATED_DISM_PS_SCRIPT,
   runElevatedBatch,
   runElevatedDism,
   type ElevatedActionItem,
@@ -28,7 +29,7 @@ afterEach(() => {
 });
 
 describe('on-demand UAC elevation helper', () => {
-  it('constructs a PowerShell script that stops wuauserv/dosvc and restarts them in finally', () => {
+  it('builds a manifest with wuauserv/dosvc services and uses a static script with finally restart', () => {
     const items: ElevatedActionItem[] = [
       {
         id: 'win_upd_1',
@@ -46,23 +47,22 @@ describe('on-demand UAC elevation helper', () => {
       },
     ];
 
-    const script = buildElevatedCleanupScript(items, 'C:\\Temp\\status.json');
-    expect(script).toContain('wuauserv');
-    expect(script).toContain('dosvc');
-    expect(script).toContain('try {');
-    expect(script).toContain('} finally {');
-    expect(script).toContain('Start-Service');
-    expect(script).toContain('SendToRecycleBin');
-    expect(script).toContain('C:\\Temp\\status.json');
+    const manifest = buildElevatedCleanupManifest(items);
+    expect(manifest.services).toEqual(['wuauserv', 'dosvc']);
+    expect(manifest.items).toHaveLength(2);
+    expect(ELEVATED_CLEANUP_PS_SCRIPT).toContain('try {');
+    expect(ELEVATED_CLEANUP_PS_SCRIPT).toContain('} finally {');
+    expect(ELEVATED_CLEANUP_PS_SCRIPT).toContain('Start-Service');
+    expect(ELEVATED_CLEANUP_PS_SCRIPT).toContain('SendToRecycleBin');
+    expect(ELEVATED_CLEANUP_PS_SCRIPT).toContain('$StatusPath');
   });
 
-  it('constructs an official DISM script writing status to the status file', () => {
-    const script = buildElevatedDismScript('C:\\Temp\\dism-status.json');
-    expect(script).toContain('DISM.exe');
-    expect(script).toContain('/Online');
-    expect(script).toContain('/Cleanup-Image');
-    expect(script).toContain('/StartComponentCleanup');
-    expect(script).toContain('C:\\Temp\\dism-status.json');
+  it('uses an official parameterized DISM script writing status to $StatusPath', () => {
+    expect(ELEVATED_DISM_PS_SCRIPT).toContain('DISM.exe');
+    expect(ELEVATED_DISM_PS_SCRIPT).toContain('/Online');
+    expect(ELEVATED_DISM_PS_SCRIPT).toContain('/Cleanup-Image');
+    expect(ELEVATED_DISM_PS_SCRIPT).toContain('/StartComponentCleanup');
+    expect(ELEVATED_DISM_PS_SCRIPT).toContain('$StatusPath');
   });
 
   it('never invokes UAC executor in dryRun or demo mode', async () => {

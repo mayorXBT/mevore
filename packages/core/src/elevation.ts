@@ -19,6 +19,11 @@ export interface ElevatedActionItem {
   mode: DeleteMode;
 }
 
+export interface ElevatedCleanupManifest {
+  services: string[];
+  items: Array<{ id: string; path: string; mode: DeleteMode }>;
+}
+
 export interface ElevationExecOutcome {
   launched: boolean;
   uacDenied: boolean;
@@ -27,11 +32,13 @@ export interface ElevationExecOutcome {
 
 /**
  * Injectable adapter that runs a single short-lived elevated PowerShell script
- * (typically via `Start-Process powershell.exe -Verb RunAs -Wait`) writing results to `statusPath`.
+ * (typically via `Start-Process powershell.exe -Verb RunAs -Wait`) passing script parameters
+ * without interpolating paths into script text.
  */
 export type ElevationExecutor = (
   scriptPath: string,
-  statusPath: string
+  statusPath: string,
+  scriptArgs?: string[]
 ) => Promise<ElevationExecOutcome>;
 
 export interface ElevatedBatchRequest {
@@ -46,106 +53,117 @@ export interface ElevatedBatchOptions {
   nowIso?: () => string;
 }
 
-function psSingleQuote(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
-}
+/**
+ * Constant parameterized PowerShell script for elevated cleanup.
+ * Never interpolates file paths into script text; reads the verified JSON manifest
+ * from `$ItemsPath` and writes results to `$StatusPath`.
+ */
+export const ELEVATED_CLEANUP_PS_SCRIPT = [
+  'param(',
+  '  [Parameter(Mandatory = $true)][string]$ItemsPath,',
+  '  [Parameter(Mandatory = $true)][string]$StatusPath',
+  ')',
+  '$ErrorActionPreference = "Stop"',
+  'Add-Type -AssemblyName Microsoft.VisualBasic',
+  '$manifest = Get-Content -LiteralPath $ItemsPath -Raw -Encoding UTF8 | ConvertFrom-Json',
+  '$stoppedServices = @()',
+  '$results = @()',
+  'try {',
+  '  foreach ($svc in @($manifest.services)) {',
+  '    if (-not $svc) { continue }',
+  '    $s = Get-Service -Name $svc -ErrorAction SilentlyContinue',
+  '    if ($s -and $s.Status -eq "Running") {',
+  '      Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue',
+  '      $stoppedServices += $svc',
+  '    }',
+  '  }',
+  '  foreach ($item in @($manifest.items)) {',
+  '    try {',
+  '      $p = [string]$item.path',
+  '      if (Test-Path -LiteralPath $p -PathType Container) {',
+  '        if ($item.mode -eq "permanent") {',
+  '          Remove-Item -LiteralPath $p -Recurse -Force',
+  '        } else {',
+  '          [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, "OnlyErrorDialogs", "SendToRecycleBin")',
+  '        }',
+  '      } elseif (Test-Path -LiteralPath $p -PathType Leaf) {',
+  '        if ($item.mode -eq "permanent") {',
+  '          Remove-Item -LiteralPath $p -Force',
+  '        } else {',
+  '          [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, "OnlyErrorDialogs", "SendToRecycleBin")',
+  '        }',
+  '      } else {',
+  '        throw "Path no longer exists"',
+  '      }',
+  '      $reason = if ($item.mode -eq "permanent") { "Permanently deleted (elevated)." } else { "Moved to Recycle Bin (elevated)." }',
+  '      $results += @{ id = [string]$item.id; ok = $true; reason = $reason }',
+  '    } catch {',
+  '      $results += @{ id = [string]$item.id; ok = $false; reason = $_.Exception.Message }',
+  '    }',
+  '  }',
+  '} finally {',
+  '  foreach ($svc in $stoppedServices) {',
+  '    try { Start-Service -Name $svc -ErrorAction SilentlyContinue } catch {}',
+  '  }',
+  '  $payload = @{ ok = $true; results = $results } | ConvertTo-Json -Depth 5',
+  '  Set-Content -LiteralPath $StatusPath -Value $payload -Encoding UTF8',
+  '}',
+].join('\n');
 
 /**
- * Constructs a single short-lived PowerShell script that deletes only the verified
- * ID-resolved paths. For Windows Update / Delivery Optimization caches, gracefully
- * stops `wuauserv` / `dosvc` if running and always restarts them in `finally`.
+ * Constant parameterized PowerShell script for official WinSxS component cleanup via DISM.
  */
-export function buildElevatedCleanupScript(
-  items: ElevatedActionItem[],
-  statusPath: string
-): string {
-  const needsWuauserv = items.some((i) => i.category === 'windows_update');
-  const needsDosvc = items.some((i) => i.category === 'delivery_optimization');
+export const ELEVATED_DISM_PS_SCRIPT = [
+  'param(',
+  '  [Parameter(Mandatory = $true)][string]$StatusPath',
+  ')',
+  '$ErrorActionPreference = "Continue"',
+  '$out = & DISM.exe /Online /Cleanup-Image /StartComponentCleanup 2>&1 | Out-String',
+  '$code = $LASTEXITCODE',
+  '$payload = @{ ok = ($code -eq 0); exitCode = $code; stdout = $out } | ConvertTo-Json -Depth 4',
+  'Set-Content -LiteralPath $StatusPath -Value $payload -Encoding UTF8',
+].join('\n');
+
+/**
+ * Builds the JSON manifest consumed by `ELEVATED_CLEANUP_PS_SCRIPT`.
+ * Includes `wuauserv` / `dosvc` service restarts when Windows Update or Delivery Optimization
+ * items are present.
+ */
+export function buildElevatedCleanupManifest(items: ElevatedActionItem[]): ElevatedCleanupManifest {
   const services: string[] = [];
-  if (needsWuauserv) services.push('wuauserv');
-  if (needsDosvc) services.push('dosvc');
-
-  const lines: string[] = [
-    '$ErrorActionPreference = "Stop"',
-    'Add-Type -AssemblyName Microsoft.VisualBasic',
-    `$statusPath = ${psSingleQuote(statusPath)}`,
-    '$stoppedServices = @()',
-    '$results = @()',
-    'try {',
-  ];
-
-  for (const svc of services) {
-    lines.push(
-      `  $s = Get-Service -Name ${psSingleQuote(svc)} -ErrorAction SilentlyContinue`,
-      `  if ($s -and $s.Status -eq 'Running') {`,
-      `    Stop-Service -Name ${psSingleQuote(svc)} -Force -ErrorAction SilentlyContinue`,
-      `    $stoppedServices += ${psSingleQuote(svc)}`,
-      `  }`
-    );
-  }
-
-  for (const item of items) {
-    const qId = psSingleQuote(item.id);
-    const qPath = psSingleQuote(item.path);
-    lines.push(
-      '  try {',
-      `    $p = ${qPath}`,
-      '    if (Test-Path -LiteralPath $p -PathType Container) {',
-      item.mode === 'permanent'
-        ? '      Remove-Item -LiteralPath $p -Recurse -Force'
-        : '      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, "OnlyErrorDialogs", "SendToRecycleBin")',
-      '    } elseif (Test-Path -LiteralPath $p -PathType Leaf) {',
-      item.mode === 'permanent'
-        ? '      Remove-Item -LiteralPath $p -Force'
-        : '      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, "OnlyErrorDialogs", "SendToRecycleBin")',
-      '    } else {',
-      '      throw "Path no longer exists"',
-      '    }',
-      `    $results += @{ id = ${qId}; ok = $true; reason = ${psSingleQuote(
-        item.mode === 'permanent'
-          ? 'Permanently deleted (elevated).'
-          : 'Moved to Recycle Bin (elevated).'
-      )} }`,
-      '  } catch {',
-      `    $results += @{ id = ${qId}; ok = $false; reason = $_.Exception.Message }`,
-      '  }'
-    );
-  }
-
-  lines.push(
-    '} finally {',
-    '  foreach ($svc in $stoppedServices) {',
-    '    try { Start-Service -Name $svc -ErrorAction SilentlyContinue } catch {}',
-    '  }',
-    '  $payload = @{ ok = $true; results = $results } | ConvertTo-Json -Depth 5',
-    '  Set-Content -LiteralPath $statusPath -Value $payload -Encoding UTF8',
-    '}'
-  );
-
-  return lines.join('\n');
+  if (items.some((i) => i.category === 'windows_update')) services.push('wuauserv');
+  if (items.some((i) => i.category === 'delivery_optimization')) services.push('dosvc');
+  return {
+    services,
+    items: items.map((i) => ({ id: i.id, path: i.path, mode: i.mode })),
+  };
 }
 
-/**
- * Constructs an elevated PowerShell script for official WinSxS component cleanup via DISM.
- */
-export function buildElevatedDismScript(statusPath: string): string {
-  return [
-    '$ErrorActionPreference = "Continue"',
-    `$statusPath = ${psSingleQuote(statusPath)}`,
-    '$out = & DISM.exe /Online /Cleanup-Image /StartComponentCleanup 2>&1 | Out-String',
-    '$code = $LASTEXITCODE',
-    '$payload = @{ ok = ($code -eq 0); exitCode = $code; stdout = $out } | ConvertTo-Json -Depth 4',
-    'Set-Content -LiteralPath $statusPath -Value $payload -Encoding UTF8',
-  ].join('\n');
-}
+const RUNAS_LAUNCHER_PS_SCRIPT = [
+  'try {',
+  '  $argList = @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $env:MEVORE_ELEV_SCRIPT)',
+  '  if ($env:MEVORE_ELEV_ITEMS) { $argList += @("-ItemsPath", $env:MEVORE_ELEV_ITEMS) }',
+  '  $argList += @("-StatusPath", $env:MEVORE_ELEV_STATUS)',
+  '  Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Verb RunAs -WindowStyle Hidden -Wait',
+  '  Write-Output "ELEVATED_OK"',
+  '} catch {',
+  '  if ($_.Exception.Message -match "canceled by the user|cancelled by the user|1223") {',
+  '    Write-Output "UAC_DENIED"',
+  '  } else {',
+  '    Write-Output ("ELEVATION_ERR:" + $_.Exception.Message)',
+  '  }',
+  '}',
+].join('\n');
 
 /**
  * Default Windows UAC launcher using `Start-Process powershell.exe -Verb RunAs -Wait`.
+ * Passes all paths via environment variables rather than interpolating them into script text.
  * Never called in dry-run or demo modes.
  */
 export function defaultWindowsElevationExecutor(
   scriptPath: string,
-  _statusPath: string
+  statusPath: string,
+  scriptArgs: string[] = []
 ): Promise<ElevationExecOutcome> {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') {
@@ -157,24 +175,22 @@ export function defaultWindowsElevationExecutor(
       return;
     }
 
-    const escapedScript = scriptPath.replace(/'/g, "''");
-    const cmd = [
-      'try {',
-      `  Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','${escapedScript}') -Verb RunAs -WindowStyle Hidden -Wait`,
-      '  Write-Output "ELEVATED_OK"',
-      '} catch {',
-      '  if ($_.Exception.Message -match "canceled by the user|cancelled by the user|1223") {',
-      '    Write-Output "UAC_DENIED"',
-      '  } else {',
-      '    Write-Output ("ELEVATION_ERR:" + $_.Exception.Message)',
-      '  }',
-      '}',
-    ].join('\n');
+    const itemsIdx = scriptArgs.indexOf('-ItemsPath');
+    const itemsPath = itemsIdx >= 0 ? scriptArgs[itemsIdx + 1] ?? '' : '';
 
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', cmd],
-      { windowsHide: true, timeout: 10 * 60_000 },
+      ['-NoProfile', '-NonInteractive', '-Command', RUNAS_LAUNCHER_PS_SCRIPT],
+      {
+        windowsHide: true,
+        timeout: 10 * 60_000,
+        env: {
+          ...process.env,
+          MEVORE_ELEV_SCRIPT: scriptPath,
+          MEVORE_ELEV_ITEMS: itemsPath,
+          MEVORE_ELEV_STATUS: statusPath,
+        },
+      },
       (err, stdout) => {
         if (err) {
           const msg = err.message || String(err);
@@ -257,6 +273,7 @@ export async function runElevatedBatch(
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mevore-elev-'));
   const scriptPath = path.join(workDir, 'cleanup.ps1');
+  const itemsPath = path.join(workDir, 'items.json');
   const statusPath = path.join(workDir, 'status.json');
   const executor = options.executor ?? defaultWindowsElevationExecutor;
 
@@ -264,8 +281,14 @@ export async function runElevatedBatch(
   let freedBytes = 0;
 
   try {
-    fs.writeFileSync(scriptPath, buildElevatedCleanupScript(request.items, statusPath), 'utf8');
-    const execOutcome = await executor(scriptPath, statusPath);
+    fs.writeFileSync(scriptPath, ELEVATED_CLEANUP_PS_SCRIPT, 'utf8');
+    fs.writeFileSync(itemsPath, JSON.stringify(buildElevatedCleanupManifest(request.items)), 'utf8');
+    const execOutcome = await executor(scriptPath, statusPath, [
+      '-ItemsPath',
+      itemsPath,
+      '-StatusPath',
+      statusPath,
+    ]);
 
     if (!execOutcome.launched) {
       const reason = execOutcome.uacDenied
@@ -376,8 +399,8 @@ export async function runElevatedDism(
   const executor = options.executor ?? defaultWindowsElevationExecutor;
 
   try {
-    fs.writeFileSync(scriptPath, buildElevatedDismScript(statusPath), 'utf8');
-    const execOutcome = await executor(scriptPath, statusPath);
+    fs.writeFileSync(scriptPath, ELEVATED_DISM_PS_SCRIPT, 'utf8');
+    const execOutcome = await executor(scriptPath, statusPath, ['-StatusPath', statusPath]);
 
     if (!execOutcome.launched) {
       const msg = execOutcome.uacDenied
