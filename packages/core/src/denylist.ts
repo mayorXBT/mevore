@@ -64,13 +64,16 @@ function checkNormalizedPath(norm: string, opts: DenylistOptions): string | null
     opts.userProfile || process.env.USERPROFILE || `${drive}\\Users\\DefaultUser`
   );
 
-  // 1. Drive roots (e.g. C:\, D:\)
+  // 1. Drive roots (e.g. C:\, D:\) and root system paging/hibernation files
   if (/^[a-z]:\\?$/.test(norm)) {
     return 'Drive root is permanently protected.';
   }
+  const baseName = path.win32.basename(norm);
+  if (baseName === 'hiberfil.sys' || baseName === 'pagefile.sys' || baseName === 'swapfile.sys') {
+    return `Windows system file (${baseName}) is permanently protected.`;
+  }
 
   // 2. Registry hive files anywhere on disk
-  const baseName = path.win32.basename(norm);
   if (
     REGISTRY_HIVE_FILENAMES.has(baseName) ||
     baseName.endsWith('.hiv') ||

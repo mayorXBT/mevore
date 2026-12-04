@@ -25,11 +25,13 @@ export type ScanCategory =
   | 'thumbnails'
   | 'browser_cache'
   | 'package_cache'
+  | 'shader_cache'
   | 'virtual_disks'
   | 'dev_artifacts'
   | 'old_downloads'
   | 'large_stale_files'
-  | 'winsxs';
+  | 'winsxs'
+  | 'system_telemetry';
 
 export interface AgentMetadataInput {
   path: string;

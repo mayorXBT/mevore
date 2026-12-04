@@ -57,6 +57,7 @@ function candidateSelectedForLevel(c: ScanCandidate, level: CleanupLevel): boole
 function categoryColor(category: ScanCategory): string {
   switch (category) {
     case 'package_cache':
+    case 'shader_cache':
     case 'dev_artifacts':
     case 'temp':
     case 'browser_cache':

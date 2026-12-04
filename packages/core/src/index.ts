@@ -5,6 +5,7 @@ export * from './cloudPlaceholder.js';
 export * from './classifyWindows.js';
 export * from './culprit.js';
 export * from './scanner.js';
+export * from './systemReports.js';
 export * from './agentBridge.js';
 export * from './deleter.js';
 export * from './elevation.js';

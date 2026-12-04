@@ -6,6 +6,7 @@ import {
   buildDefaultWindowsTargets,
   buildSecondaryDriveTargets,
   CliAgentBridge,
+  collectSystemStorageReports,
   collectWindowsTelemetry,
   createDemoSessionState,
   defaultDiskSpaceProvider,
@@ -151,12 +152,15 @@ function registerIpc() {
       targets,
       denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive },
     });
+    const systemReports =
+      targetDrive === sysDrive ? collectSystemStorageReports({ systemDrive: env.systemDrive }) : [];
     const bridge = new CliAgentBridge(agentConfig);
     const evaluated = await evaluateCandidatesWithAgent(scanResult.candidates, bridge);
-    scanSession.recordScan(evaluated);
+    const combined = [...evaluated, ...systemReports];
+    scanSession.recordScan(combined);
     return {
       ...scanResult,
-      candidates: evaluated,
+      candidates: combined,
     };
   });
 
