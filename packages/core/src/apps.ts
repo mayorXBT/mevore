@@ -1,8 +1,13 @@
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkDenylist, type DenylistOptions } from './denylist.js';
 import type { AppLeftover, InstalledApp } from './types.js';
+
+function makeLeftoverId(kind: AppLeftover['kind'], location: string): string {
+  return `leftover_${kind}_${crypto.createHash('sha1').update(`${kind}:${location.toLowerCase()}`).digest('hex').slice(0, 10)}`;
+}
 
 const PROTECTED_PUBLISHERS = [
   'microsoft corporation',
@@ -84,6 +89,7 @@ export function discoverAppLeftovers(
         const guard = checkDenylist(full, env.denylistOptions);
         if (!guard.allowed) continue;
         leftovers.push({
+          id: makeLeftoverId(root.kind, full),
           kind: root.kind,
           location: full,
           sizeBytes: getDirSizeShallow(full),
@@ -94,9 +100,11 @@ export function discoverAppLeftovers(
   }
 
   // Preview registry key location (read-only informational preview)
+  const regKey = `HKCU\\Software\\${appName}`;
   leftovers.push({
+    id: makeLeftoverId('registry', regKey),
     kind: 'registry',
-    location: `HKCU\\Software\\${appName}`,
+    location: regKey,
     sizeBytes: 0,
     safePreviewNote: 'User registry key preview (never deleted without explicit confirmation).',
   });

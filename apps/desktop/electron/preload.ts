@@ -1,9 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AgentConfig,
-  AppLeftover,
   EvaluationProgress,
-  InstalledApp,
   ScheduledRoutineConfig,
   TrustedDeleteRequest,
 } from '@mevore/core';
@@ -36,10 +34,10 @@ contextBridge.exposeInMainWorld('mevoreApi', {
   getLaunchAtSignIn: () => ipcRenderer.invoke('mevore:getLaunchAtSignIn'),
   setLaunchAtSignIn: (enabled: boolean) => ipcRenderer.invoke('mevore:setLaunchAtSignIn', enabled),
   checkUpdates: () => ipcRenderer.invoke('mevore:checkUpdates'),
-  uninstallStage1: (app: InstalledApp, dryRun?: boolean) =>
-    ipcRenderer.invoke('mevore:uninstallStage1', app, dryRun),
-  uninstallStage2: (app: InstalledApp, leftovers: AppLeftover[], dryRun?: boolean) =>
-    ipcRenderer.invoke('mevore:uninstallStage2', app, leftovers, dryRun),
+  uninstallStage1: (appId: string, dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:uninstallStage1', appId, dryRun),
+  uninstallStage2: (appId: string, leftoverIds: string[], dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:uninstallStage2', appId, leftoverIds, dryRun),
   setScheduledRoutine: (cfg: Partial<ScheduledRoutineConfig>, dryRun?: boolean) =>
     ipcRenderer.invoke('mevore:setScheduledRoutine', cfg, dryRun),
   onTriggerScan: (cb: () => void) => {
