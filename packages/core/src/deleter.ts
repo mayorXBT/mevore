@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ActivityGuardOptions } from './activityGuard.js';
 import { checkDenylist, type DenylistOptions } from './denylist.js';
+import type { ElevationExecutor } from './elevation.js';
 import type {
   DeleteItemResult,
   DeleteMode,
@@ -17,6 +18,7 @@ export type PermanentDeleteFn = (targetPath: string) => Promise<void>;
 export interface DeleterOptions {
   denylistOptions?: DenylistOptions;
   activityGuard?: ActivityGuardOptions;
+  elevationExecutor?: ElevationExecutor;
   recycleFn?: RecycleFn;
   permanentDeleteFn?: PermanentDeleteFn;
   nowIso?: () => string;

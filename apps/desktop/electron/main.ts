@@ -16,6 +16,7 @@ import {
   restoreFromRecycleBin,
   revealInExplorer,
   runDismComponentCleanup,
+  runElevatedDism,
   ScanSessionStore,
   scanTargets,
   terminateUserProcess,
@@ -167,7 +168,7 @@ function registerIpc() {
 
   ipcMain.handle('mevore:dism', async (_event, dryRun: boolean) => {
     if (demoSession) return runDismComponentCleanup(true);
-    return runDismComponentCleanup(dryRun);
+    return runElevatedDism({ dryRun: Boolean(dryRun), journalPath: getJournalPath() });
   });
 
   ipcMain.handle('mevore:telemetry', async () => {
