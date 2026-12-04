@@ -116,7 +116,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           id: `reveal-${c.id}`,
           label: `reveal ${c.name}`,
           hint: 'File Explorer',
-          run: () => onRevealPath(c.path),
+          run: () => onRevealPath(c.id),
         });
       }
     }

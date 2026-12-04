@@ -11,14 +11,18 @@ import {
   collectWindowsTelemetry,
   createDemoSessionState,
   defaultDiskSpaceProvider,
+  DriveRegistry,
   evaluateCandidatesWithAgent,
+  filterRoutineEligibleCategories,
   FreeSpaceWatcher,
   getDefaultWindowsEnv,
   listWindowsDrives,
   listWindowsInstalledApps,
+  MainSettingsStore,
+  ProcessRegistry,
   readJournalEntries,
-  restoreFromRecycleBin,
-  revealInExplorer,
+  restoreFromJournalById,
+  revealById,
   runDismComponentCleanup,
   runElevatedDism,
   runScheduledRoutineOnce,
@@ -45,6 +49,9 @@ let latestFreeGbText = 'Checking disk...';
 const scanSession = new ScanSessionStore();
 const verdictCache = new VerdictCache();
 const uninstallSession = new UninstallSessionStore();
+const mainSettings = new MainSettingsStore();
+const driveRegistry = new DriveRegistry(`${(process.env.SystemDrive || 'C:').replace(/\\+$/, '')}\\`);
+const processRegistry = new ProcessRegistry();
 const routineTimer = new ScheduledRoutineTimer();
 let routineConfig: ScheduledRoutineConfig = {
   enabled: false,
@@ -140,41 +147,65 @@ function registerIpc() {
   });
   ipcMain.handle('mevore:drives', async () => {
     if (demoSession) return demoSession.getDrives();
-    return listWindowsDrives();
+    const detected = await listWindowsDrives();
+    driveRegistry.recordDrives(detected);
+    return detected;
   });
   ipcMain.handle('mevore:setDrive', async (_event, drive: string) => {
-    if (demoSession) return;
-    watcher?.setDrive(drive);
+    if (demoSession) return { ok: true };
+    const validated = driveRegistry.validateDrive(drive, getJournalPath());
+    if (!validated.ok) return { ok: false, reason: validated.reason };
+    watcher?.setDrive(validated.drive);
     void watcher?.checkOnce();
+    return { ok: true, drive: validated.drive };
   });
 
   ipcMain.handle('mevore:disk', async (_event, drive?: string) => {
     if (demoSession) return demoSession.getDiskSpace(drive);
-    return defaultDiskSpaceProvider(drive || 'C:\\');
+    const validated = driveRegistry.validateDrive(drive, getJournalPath());
+    return defaultDiskSpaceProvider(validated.drive);
   });
 
-  ipcMain.handle('mevore:scan', async (_event, agentConfig: AgentConfig, drive?: string) => {
+  ipcMain.handle('mevore:setCustomAgentCommand', async (_event, command?: string) => {
+    if (demoSession) return { ok: true, reason: 'Demo mode: custom command ignored.' };
+    return mainSettings.setCustomAgentCommand(command, getJournalPath());
+  });
+
+  ipcMain.handle('mevore:scan', async (_event, agentConfig: Partial<AgentConfig>, drive?: string) => {
     // Demo mode must never populate the real scanSession or read the disk.
     if (demoSession) return demoSession.getScan();
     const env = getDefaultWindowsEnv();
+    const journalPath = getJournalPath();
+    const driveCheck = driveRegistry.validateDrive(drive, journalPath);
+    if (!driveCheck.ok) {
+      return {
+        scannedAtIso: new Date().toISOString(),
+        candidates: [],
+        skippedDenylisted: [],
+        errors: [{ path: String(drive ?? ''), message: driveCheck.reason || 'Invalid drive.' }],
+        totalReclaimableBytes: 0,
+      };
+    }
     const sysDrive = `${env.systemDrive.replace(/\\+$/, '')}\\`.toLowerCase();
-    const targetDrive = (drive || sysDrive).toLowerCase();
+    const targetDrive = driveCheck.drive.toLowerCase();
     const targets =
       targetDrive === sysDrive
         ? buildDefaultWindowsTargets(env)
-        : buildSecondaryDriveTargets(drive || targetDrive);
+        : buildSecondaryDriveTargets(driveCheck.drive);
     const scanResult = scanTargets({
       targets,
       denylistOptions: { userProfile: env.userProfile, systemDrive: env.systemDrive },
     });
     const systemReports =
       targetDrive === sysDrive ? collectSystemStorageReports({ systemDrive: env.systemDrive }) : [];
-    const bridge = new CliAgentBridge(agentConfig);
+    // Trust boundary: strip any renderer-supplied customCommand; use only mainSettings.
+    const safeConfig = mainSettings.resolveAgentConfigForScan(agentConfig, journalPath);
+    const bridge = new CliAgentBridge(safeConfig);
     const evaluated = await evaluateCandidatesWithAgent(scanResult.candidates, bridge, {
-      concurrency: agentConfig.concurrency ?? 3,
+      concurrency: safeConfig.concurrency ?? 3,
       cache: verdictCache,
-      providerKey: `${agentConfig.provider}:${agentConfig.customCommand ?? ''}`,
-      batchMode: Boolean(agentConfig.batchMode),
+      providerKey: `${safeConfig.provider}:${safeConfig.customCommand ?? ''}`,
+      batchMode: Boolean(safeConfig.batchMode),
       onProgress: (progress) => {
         mainWindow?.webContents.send('mevore:scan-progress', progress);
       },
@@ -216,7 +247,9 @@ function registerIpc() {
 
   ipcMain.handle('mevore:telemetry', async () => {
     if (demoSession) return demoSession.getTelemetry();
-    return collectWindowsTelemetry();
+    const snapshot = await collectWindowsTelemetry();
+    processRegistry.recordProcesses(snapshot.processes);
+    return snapshot;
   });
 
   ipcMain.handle('mevore:apps', async () => {
@@ -240,35 +273,41 @@ function registerIpc() {
     };
   });
 
-  ipcMain.handle('mevore:forceQuit', async (_event, pid: number, name: string) => {
-    if (demoSession) return { ok: true, reason: `Demo mode: simulated quit of ${name} (PID ${pid}).` };
-    return terminateUserProcess(pid, name);
-  });
-
-  ipcMain.handle('mevore:reveal', async (_event, targetPath: string, dryRun?: boolean) => {
-    if (demoSession) return demoSession.simulateReveal(targetPath);
-    return revealInExplorer(targetPath, { dryRun: Boolean(dryRun) });
-  });
-
-  ipcMain.handle(
-    'mevore:restore',
-    async (
-      _event,
-      req: { id: string; originalPath: string; sizeBytes: number; deletedAtIso?: string; dryRun?: boolean }
-    ) => {
-      if (demoSession) {
-        return demoSession.simulateRestore(req.id, req.originalPath, req.sizeBytes);
-      }
-      return restoreFromRecycleBin({
-        id: req.id,
-        originalPath: req.originalPath,
-        sizeBytes: req.sizeBytes,
-        deletedAtIso: req.deletedAtIso,
-        journalPath: getJournalPath(),
-        dryRun: Boolean(req.dryRun),
-      });
+  ipcMain.handle('mevore:forceQuit', async (_event, pid: number) => {
+    const safePid = typeof pid === 'number' ? pid : -1;
+    if (demoSession) return { ok: true, reason: `Demo mode: simulated quit of PID ${safePid}.` };
+    // Trust boundary: resolve PID and system-process status solely from main-process processRegistry.
+    const check = processRegistry.resolveQuitTarget(safePid, getJournalPath());
+    if (!check.ok || !check.process) {
+      return { ok: false, reason: check.reason || 'Refused: unknown or protected process.' };
     }
-  );
+    return terminateUserProcess(check.process.pid, check.process.name);
+  });
+
+  ipcMain.handle('mevore:reveal', async (_event, targetId: string, dryRun?: boolean) => {
+    const safeId = typeof targetId === 'string' ? targetId : '';
+    if (demoSession) return demoSession.simulateReveal(safeId);
+    // Trust boundary: accept ONLY targetId; resolve and validate path solely in main.
+    return revealById({
+      targetId: safeId,
+      scanSession,
+      journalPath: getJournalPath(),
+      dryRun: Boolean(dryRun),
+    });
+  });
+
+  ipcMain.handle('mevore:restore', async (_event, journalEntryId: string, dryRun?: boolean) => {
+    const safeEntryId = typeof journalEntryId === 'string' ? journalEntryId : '';
+    if (demoSession) {
+      return demoSession.simulateRestore(safeEntryId);
+    }
+    // Trust boundary: accept ONLY journalEntryId; resolve Recycle Bin entry solely from main journal.
+    return restoreFromJournalById({
+      journalEntryId: safeEntryId,
+      journalPath: getJournalPath(),
+      dryRun: Boolean(dryRun),
+    });
+  });
 
   ipcMain.handle('mevore:getLaunchAtSignIn', async () => {
     if (demoSession) return false;
@@ -339,7 +378,10 @@ function registerIpc() {
       if (typeof dryRunFlag === 'boolean') currentDryRun = dryRunFlag;
       routineConfig = {
         ...routineConfig,
-        ...cfg,
+        enabled: Boolean(cfg?.enabled ?? routineConfig.enabled),
+        approvedCategories: Array.isArray(cfg?.approvedCategories)
+          ? filterRoutineEligibleCategories(cfg.approvedCategories)
+          : routineConfig.approvedCategories,
         cadence: 'weekly',
       };
       routineTimer.stop();

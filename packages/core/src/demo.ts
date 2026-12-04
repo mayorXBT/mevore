@@ -375,6 +375,7 @@ export function createDemoSessionState() {
       }));
       for (const r of results) {
         journal.unshift({
+          entryId: `demo_jr_${r.id}_${Date.now()}`,
           timestampIso: new Date().toISOString(),
           dryRun: true,
           mode,
@@ -393,22 +394,28 @@ export function createDemoSessionState() {
         journalPath: '<demo-memory-only>',
       };
     },
-    simulateReveal(targetPath: string) {
+    simulateReveal(targetIdOrPath: string) {
+      const candidate = scan.candidates.find((c) => c.id === targetIdOrPath);
+      const label = candidate ? candidate.path : targetIdOrPath;
       return {
         ok: true,
         simulated: true,
-        reason: `Demo mode: would reveal ${targetPath} in File Explorer.`,
+        reason: `Demo mode: would reveal ${label} in File Explorer.`,
       };
     },
-    simulateRestore(id: string, originalPath: string, sizeBytes: number) {
-      const reason = `Demo mode: simulated restore of ${originalPath}.`;
+    simulateRestore(id: string, originalPath?: string, sizeBytes?: number) {
+      const entry = journal.find((e) => e.entryId === id || e.id === id);
+      const resolvedPath = entry?.path ?? originalPath ?? '<demo-item>';
+      const resolvedSize = entry?.sizeBytes ?? sizeBytes ?? 0;
+      const reason = `Demo mode: simulated restore of ${resolvedPath}.`;
       journal.unshift({
+        entryId: `demo_jr_rest_${id}_${Date.now()}`,
         timestampIso: new Date().toISOString(),
         dryRun: true,
         mode: 'recycle_bin',
-        id,
-        path: originalPath,
-        sizeBytes,
+        id: entry?.id ?? id,
+        path: resolvedPath,
+        sizeBytes: resolvedSize,
         status: 'restored',
         reason,
       });

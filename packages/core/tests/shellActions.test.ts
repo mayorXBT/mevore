@@ -27,13 +27,13 @@ afterEach(() => {
 describe('shellActions (reveal & restore)', () => {
   it('builds explorer /select argument cleanly and invokes injected launcher', async () => {
     const target = 'C:\\Users\\demo\\AppData\\Local\\Temp\\stale-file.tmp';
-    expect(buildExplorerSelectArgs(target)).toEqual([`/select,"${target}"`]);
+    expect(buildExplorerSelectArgs(target)).toEqual(['/select,', target]);
 
     const launcher = vi.fn().mockResolvedValue(undefined);
     const res = await revealInExplorer(target, { launcher });
     expect(res.ok).toBe(true);
     expect(res.simulated).toBe(false);
-    expect(launcher).toHaveBeenCalledWith('explorer.exe', [`/select,"${target}"`]);
+    expect(launcher).toHaveBeenCalledWith('explorer.exe', ['/select,', target]);
   });
 
   it('simulates revealInExplorer in dryRun or demo mode without launching Explorer', async () => {

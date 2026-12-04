@@ -127,6 +127,8 @@ export interface DeleteSummary {
 }
 
 export interface JournalEntry {
+  /** Unique main-generated identifier for this journal row. */
+  entryId?: string;
   timestampIso: string;
   dryRun: boolean;
   mode: DeleteMode;

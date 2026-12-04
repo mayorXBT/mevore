@@ -118,11 +118,7 @@ export const App: React.FC = () => {
   const [selectedLeftoverIds, setSelectedLeftoverIds] = useState<Set<string>>(new Set());
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [lastRestorable, setLastRestorable] = useState<{
-    id: string;
-    path: string;
-    sizeBytes: number;
-  } | null>(null);
+  const [lastRestorableId, setLastRestorableId] = useState<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
 
   useEffect(() => {
@@ -320,11 +316,12 @@ export const App: React.FC = () => {
     setFreedResult(summary);
     const firstBlocked = summary.results.find((r) => r.status === 'blocked_policy' || r.status === 'blocked_denylist');
     const firstRecycled = summary.results.find((r) => r.status === 'deleted' && r.mode === 'recycle_bin');
-    setLastRestorable(
-      firstRecycled
-        ? { id: firstRecycled.id, path: firstRecycled.path, sizeBytes: firstRecycled.sizeBytes }
-        : null
-    );
+    const matchingJournal = firstRecycled
+      ? j.entries.find(
+          (e) => e.id === firstRecycled.id && e.status === 'deleted' && e.mode === 'recycle_bin'
+        )
+      : undefined;
+    setLastRestorableId(matchingJournal ? (matchingJournal.entryId ?? matchingJournal.id) : null);
     setToast(
       summary.freedBytes === 0 && firstBlocked
         ? firstBlocked.reason
@@ -334,28 +331,17 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleReveal = async (targetPath: string) => {
-    const res = await bridge.revealInExplorer?.(targetPath, dryRun);
+  const handleReveal = async (targetId: string) => {
+    const res = await bridge.revealInExplorer?.(targetId, dryRun);
     if (res) setToast(res.reason);
   };
 
-  const handleRestore = async (entry: {
-    id: string;
-    path: string;
-    sizeBytes: number;
-    timestampIso?: string;
-  }) => {
-    const res = await bridge.restoreItem?.({
-      id: entry.id,
-      originalPath: entry.path,
-      sizeBytes: entry.sizeBytes,
-      deletedAtIso: entry.timestampIso,
-      dryRun,
-    });
+  const handleRestore = async (journalEntryId: string) => {
+    const res = await bridge.restoreItem?.(journalEntryId, dryRun);
     const j = await bridge.getJournal();
     setJournal(j);
     if (res) {
-      if (res.ok) setLastRestorable(null);
+      if (res.ok) setLastRestorableId(null);
       setToast(res.reason);
     }
   };
@@ -366,7 +352,7 @@ export const App: React.FC = () => {
   };
 
   const handleForceQuit = async (proc: ProcessEntry) => {
-    const res = await bridge.forceQuitProcess(proc.pid, proc.name);
+    const res = await bridge.forceQuitProcess(proc.pid);
     setToast(res.reason);
   };
 
@@ -806,7 +792,7 @@ export const App: React.FC = () => {
                                 aria-label={`Reveal ${item.name} in File Explorer`}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  void handleReveal(item.path);
+                                  void handleReveal(item.id);
                                 }}
                               >
                                 <FolderOpen size={12} />
@@ -938,7 +924,7 @@ export const App: React.FC = () => {
                       type="button"
                       className="mv-pill safe"
                       title="Restore from Recycle Bin"
-                      onClick={() => void handleRestore(e)}
+                      onClick={() => void handleRestore(e.entryId ?? e.id)}
                     >
                       <RotateCcw size={9} style={{ marginRight: '3px', verticalAlign: 'middle' }} />
                       Restore
@@ -957,11 +943,11 @@ export const App: React.FC = () => {
             <span className="mv-quiet">
               <ShieldCheck size={13} style={{ color: 'var(--green)', flexShrink: 0 }} />
               <span>{toast}</span>
-              {lastRestorable && (
+              {lastRestorableId && (
                 <button
                   type="button"
                   className="mv-toast-btn"
-                  onClick={() => void handleRestore(lastRestorable)}
+                  onClick={() => void handleRestore(lastRestorableId)}
                 >
                   Restore
                 </button>
@@ -1048,7 +1034,7 @@ export const App: React.FC = () => {
             void handleForceQuit(proc);
           }}
           onRunDismDryRun={() => void handleRunDism()}
-          onRevealPath={(targetPath) => void handleReveal(targetPath)}
+          onRevealPath={(targetId) => void handleReveal(targetId)}
           onSelectDrive={(drive) => void handleSelectDrive(drive)}
         />
 
