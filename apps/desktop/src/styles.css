@@ -557,6 +557,16 @@ select:focus-visible {
   background: var(--hover-fill);
 }
 
+.mv-row-action {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.mv-irow:hover .mv-row-action,
+.mv-irow:focus-within .mv-row-action {
+  opacity: 1;
+}
+
 .mv-chev {
   width: 14px;
   height: 14px;

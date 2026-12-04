@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
-import type { CleanupLevel, InstalledApp, ProcessEntry } from '@mevore/core';
+import type { CleanupLevel, InstalledApp, ProcessEntry, ScanCandidate } from '@mevore/core';
 
 export interface PaletteAction {
   id: string;
@@ -15,6 +15,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   apps: InstalledApp[];
   processes: ProcessEntry[];
+  candidates?: ScanCandidate[];
   onScan: () => void;
   onToggleDryRun: () => void;
   onToggleTheme: () => void;
@@ -25,6 +26,7 @@ interface CommandPaletteProps {
   onPreviewUninstall: (app: InstalledApp) => void;
   onForceQuit: (proc: ProcessEntry) => void;
   onRunDismDryRun: () => void;
+  onRevealPath?: (targetPath: string) => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -32,6 +34,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onClose,
   apps,
   processes,
+  candidates = [],
   onScan,
   onToggleDryRun,
   onToggleTheme,
@@ -42,6 +45,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onPreviewUninstall,
   onForceQuit,
   onRunDismDryRun,
+  onRevealPath,
 }) => {
   const [query, setQuery] = useState('');
   const [selIndex, setSelIndex] = useState(0);
@@ -90,10 +94,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       });
     }
 
+    if (onRevealPath) {
+      for (const c of candidates) {
+        if (c.dismOnly) continue;
+        base.push({
+          id: `reveal-${c.id}`,
+          label: `reveal ${c.name}`,
+          hint: 'File Explorer',
+          run: () => onRevealPath(c.path),
+        });
+      }
+    }
+
     return base;
   }, [
     apps,
     processes,
+    candidates,
     onScan,
     onSetLevel,
     onOpenApps,
@@ -104,6 +121,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onRunDismDryRun,
     onPreviewUninstall,
     onForceQuit,
+    onRevealPath,
   ]);
 
   const filtered = useMemo(() => {

@@ -3,11 +3,13 @@ import {
   Check,
   ChevronRight,
   Command,
+  FolderOpen,
   Info,
   Lock,
   Minus,
   Moon,
   RefreshCw,
+  RotateCcw,
   Settings,
   ShieldCheck,
   Sun,
@@ -106,6 +108,11 @@ export const App: React.FC = () => {
   const [uninstallPreview, setUninstallPreview] = useState<InstalledApp | null>(null);
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [lastRestorable, setLastRestorable] = useState<{
+    id: string;
+    path: string;
+    sizeBytes: number;
+  } | null>(null);
   const [demoMode, setDemoMode] = useState(false);
 
   useEffect(() => {
@@ -275,6 +282,12 @@ export const App: React.FC = () => {
     setJournal(j);
     setFreedResult(summary);
     const firstBlocked = summary.results.find((r) => r.status === 'blocked_policy' || r.status === 'blocked_denylist');
+    const firstRecycled = summary.results.find((r) => r.status === 'deleted' && r.mode === 'recycle_bin');
+    setLastRestorable(
+      firstRecycled
+        ? { id: firstRecycled.id, path: firstRecycled.path, sizeBytes: firstRecycled.sizeBytes }
+        : null
+    );
     setToast(
       summary.freedBytes === 0 && firstBlocked
         ? firstBlocked.reason
@@ -282,6 +295,32 @@ export const App: React.FC = () => {
           ? `Dry-run: ${formatBytes(summary.freedBytes)} verified`
           : `Freed ${formatBytes(summary.freedBytes)}`
     );
+  };
+
+  const handleReveal = async (targetPath: string) => {
+    const res = await bridge.revealInExplorer?.(targetPath, dryRun);
+    if (res) setToast(res.reason);
+  };
+
+  const handleRestore = async (entry: {
+    id: string;
+    path: string;
+    sizeBytes: number;
+    timestampIso?: string;
+  }) => {
+    const res = await bridge.restoreItem?.({
+      id: entry.id,
+      originalPath: entry.path,
+      sizeBytes: entry.sizeBytes,
+      deletedAtIso: entry.timestampIso,
+      dryRun,
+    });
+    const j = await bridge.getJournal();
+    setJournal(j);
+    if (res) {
+      if (res.ok) setLastRestorable(null);
+      setToast(res.reason);
+    }
   };
 
   const handleRunDism = async () => {
@@ -698,6 +737,20 @@ export const App: React.FC = () => {
                             {!item.dismOnly && item.requiresAdmin && (
                               <span className="mv-pill admin">Admin</span>
                             )}
+                            {!item.dismOnly && (
+                              <button
+                                type="button"
+                                className="mv-icon-btn mv-row-action"
+                                title="Reveal in File Explorer"
+                                aria-label={`Reveal ${item.name} in File Explorer`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleReveal(item.path);
+                                }}
+                              >
+                                <FolderOpen size={12} />
+                              </button>
+                            )}
                             <span className="mv-size num" style={{ color: 'rgb(var(--fg) / 0.6)' }}>
                               {item.sizeBytes > 0 ? formatBytes(item.sizeBytes) : '—'}
                             </span>
@@ -819,6 +872,17 @@ export const App: React.FC = () => {
                       {e.timestampIso.slice(0, 19).replace('T', ' ')} · {e.status} · {e.mode}
                     </span>
                   </div>
+                  {e.status === 'deleted' && e.mode === 'recycle_bin' && (
+                    <button
+                      type="button"
+                      className="mv-pill safe"
+                      title="Restore from Recycle Bin"
+                      onClick={() => void handleRestore(e)}
+                    >
+                      <RotateCcw size={9} style={{ marginRight: '3px', verticalAlign: 'middle' }} />
+                      Restore
+                    </button>
+                  )}
                   <span className="mv-size num">{formatBytes(e.sizeBytes)}</span>
                 </div>
               ))}
@@ -832,6 +896,15 @@ export const App: React.FC = () => {
             <span className="mv-quiet">
               <ShieldCheck size={13} style={{ color: 'var(--green)', flexShrink: 0 }} />
               <span>{toast}</span>
+              {lastRestorable && (
+                <button
+                  type="button"
+                  className="mv-toast-btn"
+                  onClick={() => void handleRestore(lastRestorable)}
+                >
+                  Restore
+                </button>
+              )}
               <button type="button" className="mv-toast-btn" onClick={() => setView('journal')}>
                 Journal
               </button>
@@ -896,6 +969,7 @@ export const App: React.FC = () => {
           onClose={() => setPaletteOpen(false)}
           apps={apps}
           processes={telemetry?.processes ?? []}
+          candidates={scanResult?.candidates ?? []}
           onScan={() => void runScan()}
           onToggleDryRun={() => setDryRun((v) => !v)}
           onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
@@ -912,6 +986,7 @@ export const App: React.FC = () => {
             void handleForceQuit(proc);
           }}
           onRunDismDryRun={() => void handleRunDism()}
+          onRevealPath={(targetPath) => void handleReveal(targetPath)}
         />
 
         <SettingsSheet

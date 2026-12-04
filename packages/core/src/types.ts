@@ -131,7 +131,7 @@ export interface JournalEntry {
   id: string;
   path: string;
   sizeBytes: number;
-  status: DeleteItemResult['status'];
+  status: DeleteItemResult['status'] | 'restored';
   reason: string;
 }
 

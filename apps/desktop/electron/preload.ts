@@ -15,6 +15,15 @@ contextBridge.exposeInMainWorld('mevoreApi', {
   getInstalledApps: () => ipcRenderer.invoke('mevore:apps'),
   getJournal: () => ipcRenderer.invoke('mevore:journal'),
   forceQuitProcess: (pid: number, name: string) => ipcRenderer.invoke('mevore:forceQuit', pid, name),
+  revealInExplorer: (targetPath: string, dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:reveal', targetPath, dryRun),
+  restoreItem: (req: {
+    id: string;
+    originalPath: string;
+    sizeBytes: number;
+    deletedAtIso?: string;
+    dryRun?: boolean;
+  }) => ipcRenderer.invoke('mevore:restore', req),
   onTriggerScan: (cb: () => void) => {
     const listener = () => cb();
     ipcRenderer.on('mevore:trigger-scan', listener);
