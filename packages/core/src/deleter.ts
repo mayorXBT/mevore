@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ActivityGuardOptions } from './activityGuard.js';
@@ -24,29 +25,34 @@ export interface DeleterOptions {
   nowIso?: () => string;
 }
 
+const RECYCLE_BIN_PS_SCRIPT = [
+  'Add-Type -AssemblyName Microsoft.VisualBasic',
+  '$p = $env:MEVORE_RECYCLE_TARGET',
+  'if (-not $p) { throw "Missing recycle target" }',
+  'if (Test-Path -LiteralPath $p -PathType Container) {',
+  '  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, "OnlyErrorDialogs", "SendToRecycleBin")',
+  '} elseif (Test-Path -LiteralPath $p -PathType Leaf) {',
+  '  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, "OnlyErrorDialogs", "SendToRecycleBin")',
+  '} else {',
+  '  throw "Path does not exist"',
+  '}',
+].join('\n');
+
 /**
  * Sends a file or directory to the Windows Recycle Bin using Shell APIs via PowerShell
- * (Microsoft.VisualBasic.FileIO.FileSystem). Never permanently deletes.
+ * (Microsoft.VisualBasic.FileIO.FileSystem). Passes the target via an environment variable
+ * rather than interpolating into script text. Never permanently deletes.
  */
 export function sendToWindowsRecycleBin(targetPath: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const escaped = targetPath.replace(/'/g, "''");
-    const script = [
-      'Add-Type -AssemblyName Microsoft.VisualBasic',
-      `$p = '${escaped}'`,
-      'if (Test-Path -LiteralPath $p -PathType Container) {',
-      '  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, "OnlyErrorDialogs", "SendToRecycleBin")',
-      '} elseif (Test-Path -LiteralPath $p -PathType Leaf) {',
-      '  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, "OnlyErrorDialogs", "SendToRecycleBin")',
-      '} else {',
-      '  throw "Path does not exist: $p"',
-      '}',
-    ].join('\n');
-
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      { windowsHide: true, timeout: 60_000 },
+      ['-NoProfile', '-NonInteractive', '-Command', RECYCLE_BIN_PS_SCRIPT],
+      {
+        windowsHide: true,
+        timeout: 60_000,
+        env: { ...process.env, MEVORE_RECYCLE_TARGET: targetPath },
+      },
       (err) => {
         if (err) {
           reject(err);
@@ -66,7 +72,17 @@ export function appendJournalEntries(journalPath: string, entries: JournalEntry[
   if (entries.length === 0) return;
   const dir = path.dirname(journalPath);
   fs.mkdirSync(dir, { recursive: true });
-  const lines = entries.map((e) => JSON.stringify(e)).join('\n') + '\n';
+  const stamped = entries.map((e, idx) => ({
+    ...e,
+    entryId:
+      e.entryId ||
+      `jr_${crypto
+        .createHash('sha1')
+        .update(`${e.timestampIso}:${e.id}:${e.path}:${e.status}:${idx}`)
+        .digest('hex')
+        .slice(0, 12)}`,
+  }));
+  const lines = stamped.map((e) => JSON.stringify(e)).join('\n') + '\n';
   fs.appendFileSync(journalPath, lines, 'utf8');
 }
 

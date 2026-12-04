@@ -34,15 +34,10 @@ export interface MevoreBridge {
   getTelemetry(): Promise<SystemTelemetry>;
   getInstalledApps(): Promise<InstalledApp[]>;
   getJournal(): Promise<{ journalPath: string; entries: JournalEntry[] }>;
-  forceQuitProcess(pid: number, name: string): Promise<{ ok: boolean; reason: string }>;
-  revealInExplorer?(targetPath: string, dryRun?: boolean): Promise<ShellActionResult>;
-  restoreItem?(req: {
-    id: string;
-    originalPath: string;
-    sizeBytes: number;
-    deletedAtIso?: string;
-    dryRun?: boolean;
-  }): Promise<ShellActionResult>;
+  forceQuitProcess(pid: number): Promise<{ ok: boolean; reason: string }>;
+  revealInExplorer?(targetId: string, dryRun?: boolean): Promise<ShellActionResult>;
+  restoreItem?(journalEntryId: string, dryRun?: boolean): Promise<ShellActionResult>;
+  setCustomAgentCommand?(command?: string): Promise<{ ok: boolean; reason: string }>;
   getLaunchAtSignIn?(): Promise<boolean>;
   setLaunchAtSignIn?(enabled: boolean): Promise<boolean>;
   checkUpdates?(): Promise<VersionCheckResult>;
@@ -513,31 +508,38 @@ const previewBridge: MevoreBridge = {
       entries: [...previewJournal],
     };
   },
-  async forceQuitProcess(pid, name) {
-    return { ok: true, reason: `Preview: would terminate ${name} (PID ${pid}).` };
+  async forceQuitProcess(pid) {
+    return { ok: true, reason: `Preview: would terminate PID ${pid}.` };
   },
-  async revealInExplorer(targetPath, dryRun) {
+  async revealInExplorer(targetId, dryRun) {
+    const target = previewLastScan.get(targetId)?.path ?? targetId;
     return {
       ok: true,
       simulated: true,
       reason: dryRun
-        ? `Dry run: would reveal ${targetPath} in File Explorer.`
-        : `Preview: would reveal ${targetPath} in File Explorer.`,
+        ? `Dry run: would reveal ${target} in File Explorer.`
+        : `Preview: would reveal ${target} in File Explorer.`,
     };
   },
-  async restoreItem(req) {
-    const reason = `Preview: simulated restore of ${req.originalPath}.`;
+  async restoreItem(journalEntryId, dryRun) {
+    const entry = previewJournal.find((e) => e.entryId === journalEntryId || e.id === journalEntryId);
+    const restoredPath = entry?.path ?? journalEntryId;
+    const reason = `Preview: simulated restore of ${restoredPath}.`;
     previewJournal.unshift({
+      entryId: `preview_rest_${Date.now()}`,
       timestampIso: new Date().toISOString(),
-      dryRun: Boolean(req.dryRun),
+      dryRun: Boolean(dryRun),
       mode: 'recycle_bin',
-      id: req.id,
-      path: req.originalPath,
-      sizeBytes: req.sizeBytes,
+      id: entry?.id ?? journalEntryId,
+      path: restoredPath,
+      sizeBytes: entry?.sizeBytes ?? 0,
       status: 'restored',
       reason,
     });
     return { ok: true, simulated: true, reason };
+  },
+  async setCustomAgentCommand() {
+    return { ok: true, reason: 'Preview: updated custom AI command.' };
   },
   async getLaunchAtSignIn() {
     return false;

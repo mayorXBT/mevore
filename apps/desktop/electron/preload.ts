@@ -21,16 +21,13 @@ contextBridge.exposeInMainWorld('mevoreApi', {
   getTelemetry: () => ipcRenderer.invoke('mevore:telemetry'),
   getInstalledApps: () => ipcRenderer.invoke('mevore:apps'),
   getJournal: () => ipcRenderer.invoke('mevore:journal'),
-  forceQuitProcess: (pid: number, name: string) => ipcRenderer.invoke('mevore:forceQuit', pid, name),
-  revealInExplorer: (targetPath: string, dryRun?: boolean) =>
-    ipcRenderer.invoke('mevore:reveal', targetPath, dryRun),
-  restoreItem: (req: {
-    id: string;
-    originalPath: string;
-    sizeBytes: number;
-    deletedAtIso?: string;
-    dryRun?: boolean;
-  }) => ipcRenderer.invoke('mevore:restore', req),
+  forceQuitProcess: (pid: number) => ipcRenderer.invoke('mevore:forceQuit', pid),
+  revealInExplorer: (targetId: string, dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:reveal', targetId, dryRun),
+  restoreItem: (journalEntryId: string, dryRun?: boolean) =>
+    ipcRenderer.invoke('mevore:restore', journalEntryId, dryRun),
+  setCustomAgentCommand: (command?: string) =>
+    ipcRenderer.invoke('mevore:setCustomAgentCommand', command),
   getLaunchAtSignIn: () => ipcRenderer.invoke('mevore:getLaunchAtSignIn'),
   setLaunchAtSignIn: (enabled: boolean) => ipcRenderer.invoke('mevore:setLaunchAtSignIn', enabled),
   checkUpdates: () => ipcRenderer.invoke('mevore:checkUpdates'),

@@ -78,6 +78,11 @@ export class ScanSessionStore {
     return this.candidatesById.has(id);
   }
 
+  getCandidateById(id: string): ScanCandidate | null {
+    const entry = this.candidatesById.get(id);
+    return entry ? { ...entry.candidate } : null;
+  }
+
   size(): number {
     return this.candidatesById.size;
   }

@@ -16,7 +16,7 @@ export interface ShellActionResult {
 }
 
 export function buildExplorerSelectArgs(targetPath: string): string[] {
-  return [`/select,"${targetPath}"`];
+  return ['/select,', targetPath];
 }
 
 function defaultExplorerLauncher(command: string, args: string[]): Promise<void> {
@@ -89,8 +89,35 @@ export interface RecycleBinRestoreOptions {
 }
 
 /**
+ * Constant PowerShell script that reads the target path from `MEVORE_RESTORE_TARGET`
+ * environment variable rather than interpolating untrusted strings into script text.
+ */
+export const RESTORE_RECYCLE_BIN_PS_SCRIPT = [
+  '$raw = $env:MEVORE_RESTORE_TARGET',
+  'if (-not $raw) { Write-Output "NOT_FOUND"; exit 0 }',
+  '$target = $raw.TrimEnd("\\").ToLowerInvariant()',
+  '$shell = New-Object -ComObject Shell.Application',
+  '$bin = $shell.NameSpace(10)',
+  '$found = $null',
+  'foreach ($item in $bin.Items()) {',
+  '  $origDir = $bin.GetDetailsOf($item, 1)',
+  '  $name = $item.Name',
+  '  if (-not $origDir -or -not $name) { continue }',
+  '  $full = (Join-Path $origDir $name).TrimEnd("\\").ToLowerInvariant()',
+  '  if ($full -eq $target) { $found = $item; break }',
+  '}',
+  'if ($null -eq $found) {',
+  '  Write-Output "NOT_FOUND"',
+  '  exit 0',
+  '}',
+  '$found.InvokeVerb("Restore")',
+  'Write-Output "RESTORED"',
+].join('\n');
+
+/**
  * Locates a matching item in the Windows Recycle Bin (`Shell.Application` NameSpace(10))
  * by original folder + item name and invokes its native Restore verb.
+ * Passes the target path strictly via environment variable (never interpolated into script text).
  */
 export function restoreFromWindowsRecycleBin(
   originalPath: string
@@ -100,31 +127,15 @@ export function restoreFromWindowsRecycleBin(
       resolve({ restored: false, detail: 'Recycle Bin restore is only available on Windows.' });
       return;
     }
-    const escaped = originalPath.replace(/'/g, "''");
-    const script = [
-      `$target = '${escaped}'.TrimEnd('\\').ToLowerInvariant()`,
-      '$shell = New-Object -ComObject Shell.Application',
-      '$bin = $shell.NameSpace(10)',
-      '$found = $null',
-      'foreach ($item in $bin.Items()) {',
-      '  $origDir = $bin.GetDetailsOf($item, 1)',
-      '  $name = $item.Name',
-      '  if (-not $origDir -or -not $name) { continue }',
-      '  $full = (Join-Path $origDir $name).TrimEnd("\\").ToLowerInvariant()',
-      '  if ($full -eq $target) { $found = $item; break }',
-      '}',
-      'if ($null -eq $found) {',
-      '  Write-Output "NOT_FOUND"',
-      '  exit 0',
-      '}',
-      '$found.InvokeVerb("Restore")',
-      'Write-Output "RESTORED"',
-    ].join('\n');
 
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      { windowsHide: true, timeout: 30_000 },
+      ['-NoProfile', '-NonInteractive', '-Command', RESTORE_RECYCLE_BIN_PS_SCRIPT],
+      {
+        windowsHide: true,
+        timeout: 30_000,
+        env: { ...process.env, MEVORE_RESTORE_TARGET: originalPath },
+      },
       (err, stdout) => {
         if (err) {
           resolve({ restored: false, detail: err.message });

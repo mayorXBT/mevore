@@ -55,20 +55,20 @@ export function readWindowsFileAttributes(targetPath: string): number | null {
     return null;
   }
   try {
-    const escaped = targetPath.replace(/'/g, "''");
     const out = execFileSync(
       'powershell.exe',
       [
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `[int][System.IO.File]::GetAttributes('${escaped}')`,
+        '[int][System.IO.File]::GetAttributes($env:MEVORE_ATTR_TARGET)',
       ],
       {
         encoding: 'utf8',
         timeout: 2000,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'],
+        env: { ...process.env, MEVORE_ATTR_TARGET: targetPath },
       }
     );
     const parsed = Number.parseInt(out.trim(), 10);

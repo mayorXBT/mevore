@@ -10,6 +10,7 @@ export * from './agentBridge.js';
 export * from './deleter.js';
 export * from './elevation.js';
 export * from './shellActions.js';
+export * from './ipcBoundary.js';
 export * from './session.js';
 export * from './demo.js';
 export * from './drives.js';
