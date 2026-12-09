@@ -1,0 +1,35 @@
+name: Junk pattern
+description: Suggest a Windows path or pattern that Mevore should recognise
+labels: [classifier]
+body:
+  - type: input
+    id: path
+    attributes:
+      label: Windows path or pattern
+      placeholder: '%LOCALAPPDATA%\SomeTool\Cache or .next'
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Suggested verdict label
+      options:
+        - junk (regenerates automatically or is a safe leftover)
+        - unused (likely unneeded, user decides)
+        - system (tool or Windows manages it; name the official command)
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Official tool or command (required for "system" items)
+      placeholder: 'e.g. DISM /Online /Cleanup-Image /StartComponentCleanup or docker system prune'
+    validations:
+      required: false
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why is this safe (or how is it regenerated)?
+      description: Explain how Windows or the app recreates it, or link to official documentation.
+    validations:
+      required: true

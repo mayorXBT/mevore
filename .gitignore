@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-electron/
+out/
+release/
+coverage/
+*.log
+*.jsonl
+deletion-journal.jsonl
+*.dmg
+*.zip
+.env
+.env.*
+.DS_Store
+Thumbs.db

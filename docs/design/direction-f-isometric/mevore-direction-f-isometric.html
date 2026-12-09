@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="en" data-iso-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mevore — Direction F · Isometric</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       MEVORE — DIRECTION F · ISOMETRIC
+       All tokens use --iso-* and all classes use .iso-*.
+       Warm archival paper + deep drafting ink + single vermilion signal accent
+       + cool slate-teal shaded face tint. Zero reused tokens or class names.
+       ===================================================================== */
+    :root,
+    [data-iso-theme="light"] {
+      --iso-stage: #E8E3D8;
+      --iso-bg: #F6F3EC;
+      --iso-surface: #FDFBF7;
+      --iso-surface-alt: #EDE8DC;
+      --iso-ink: #1A202C;
+      --iso-ink-2: #4E5666;
+      --iso-ink-3: #6C7485;
+      --iso-line: #D9D2C3;
+      --iso-line-strong: #C4BBA8;
+      --iso-stroke: #1A202C;
+
+      /* Single bright accent: Vermilion Signal */
+      --iso-accent: #E0522D;
+      --iso-accent-top: #F26E4B;
+      --iso-accent-right: #B53A1A;
+      --iso-accent-soft: #FCE8E2;
+      --iso-accent-ink: #FFFFFF;
+
+      /* Secondary shaded-face tint: Cool Slate-Teal (light from top-left) */
+      --iso-face-top: #F3F6F8;
+      --iso-face-left: #D4E0E7;
+      --iso-face-right: #9BB1BF;
+      --iso-face-deep: #6C8596;
+      --iso-ground-shadow: rgba(26, 32, 44, 0.10);
+
+      /* Semantic verdict & status colors */
+      --iso-safe: #1F7A54;
+      --iso-safe-bg: #E2F3EB;
+      --iso-check: #A85708;
+      --iso-check-bg: #FCEED6;
+      --iso-keep: #555E70;
+      --iso-keep-bg: #EAE6DC;
+      --iso-error: #C2362B;
+      --iso-error-bg: #FBE6E4;
+
+      /* Elevation & Radii */
+      --iso-shadow-frame: 0 22px 48px -18px rgba(26, 32, 44, 0.22), 0 2px 6px rgba(26, 32, 44, 0.08);
+      --iso-shadow-btn: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 2px 6px rgba(224, 82, 45, 0.28);
+      --iso-r-window: 14px;
+      --iso-r-card: 10px;
+      --iso-r-pill: 6px;
+      --iso-r-btn: 8px;
+
+      /* Typography */
+      --iso-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --iso-mono: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+      --iso-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    [data-iso-theme="dark"] {
+      --iso-stage: #0D0F14;
+      --iso-bg: #14171E;
+      --iso-surface: #1B202A;
+      --iso-surface-alt: #232936;
+      --iso-ink: #F2EFE9;
+      --iso-ink-2: #AEB5C3;
+      --iso-ink-3: #838B9C;
+      --iso-line: #2C3342;
+      --iso-line-strong: #3B4457;
+      --iso-stroke: #0B0D12;
+
+      --iso-accent: #F06540;
+      --iso-accent-top: #FF8260;
+      --iso-accent-right: #BE4221;
+      --iso-accent-soft: #36201B;
+      --iso-accent-ink: #FFFFFF;
+
+      --iso-face-top: #465368;
+      --iso-face-left: #313C4E;
+      --iso-face-right: #222938;
+      --iso-face-deep: #171D28;
+      --iso-ground-shadow: rgba(0, 0, 0, 0.36);
+
+      --iso-safe: #4CC994;
+      --iso-safe-bg: #173026;
+      --iso-check: #F2A84B;
+      --iso-check-bg: #332514;
+      --iso-keep: #A5AEBF;
+      --iso-keep-bg: #262C38;
+      --iso-error: #F26D60;
+      --iso-error-bg: #381D1B;
+
+      --iso-shadow-frame: 0 26px 56px -16px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04);
+      --iso-shadow-btn: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 4px 12px rgba(240, 101, 64, 0.25);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      font-family: var(--iso-font);
+      background: var(--iso-stage);
+      color: var(--iso-ink);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    /* Showcase Board Chrome */
+    .iso-board-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 28px;
+      background: var(--iso-surface);
+      border-bottom: 1px solid var(--iso-line);
+    }
+
+    .iso-board-brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .iso-board-brand h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .iso-board-brand span {
+      font-size: 12px;
+      color: var(--iso-ink-2);
+    }
+
+    .iso-board-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .iso-theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border-radius: var(--iso-r-btn);
+      border: 1px solid var(--iso-line-strong);
+      background: var(--iso-bg);
+      color: var(--iso-ink);
+      font-family: var(--iso-font);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 160ms var(--iso-ease-out), background-color 160ms ease;
+    }
+
+    .iso-theme-btn:active {
+      transform: scale(0.97);
+    }
+
+    .iso-board-canvas {
+      padding: 32px 28px 64px;
+      max-width: 1960px;
+      margin: 0 auto;
+    }
+
+    .iso-board-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--iso-ink-3);
+      margin-bottom: 16px;
+    }
+
+    .iso-board-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+      align-items: flex-start;
+      margin-bottom: 44px;
+    }
+
+    .iso-slot {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .iso-slot-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--iso-ink-2);
+      padding: 0 2px;
+    }
+
+    .iso-slot-caption code {
+      font-family: var(--iso-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--iso-ink-3);
+    }
+
+    /* =====================================================================
+       FLYOUT WINDOW FRAME (EXACT 452 x 740)
+       ===================================================================== */
+    .iso-frame {
+      width: 452px;
+      height: 740px;
+      background: var(--iso-bg);
+      color: var(--iso-ink);
+      border: 1px solid var(--iso-line);
+      border-radius: var(--iso-r-window);
+      box-shadow: var(--iso-shadow-frame);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    /* Top Titlebar */
+    .iso-header {
+      height: 46px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--iso-line);
+      background: var(--iso-surface);
+      flex-shrink: 0;
+    }
+
+    .iso-header-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .iso-wordmark {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .iso-drive-pill {
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px;
+      border-radius: var(--iso-r-pill);
+      background: var(--iso-surface-alt);
+      border: 1px solid var(--iso-line);
+      color: var(--iso-ink-2);
+    }
+
+    .iso-header-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .iso-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--iso-ink-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 140ms ease, transform 140ms var(--iso-ease-out);
+    }
+
+    .iso-icon-btn:hover {
+      background: var(--iso-surface-alt);
+      color: var(--iso-ink);
+    }
+
+    .iso-icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .iso-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Hero Storage Block Section */
+    .iso-hero-band {
+      display: grid;
+      grid-template-columns: 164px 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 14px 14px 12px;
+      background: var(--iso-surface);
+      border: 1px solid var(--iso-line);
+      border-radius: var(--iso-r-card);
+    }
+
+    .iso-hero-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .iso-eyebrow {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--iso-ink-3);
+    }
+
+    .iso-hero-figure {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: var(--iso-ink);
+    }
+
+    .iso-hero-figure em {
+      font-style: normal;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--iso-accent);
+      margin-left: 3px;
+    }
+
+    .iso-hero-note {
+      font-size: 12px;
+      line-height: 1.42;
+      color: var(--iso-ink-2);
+    }
+
+    .iso-legend {
+      display: flex;
+      gap: 12px;
+      margin-top: 4px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--iso-ink-3);
+    }
+
+    .iso-legend-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    /* Scope Segmented Strip */
+    .iso-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .iso-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--iso-ink-3);
+    }
+
+    .iso-seg {
+      display: inline-flex;
+      background: var(--iso-surface-alt);
+      border: 1px solid var(--iso-line);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .iso-seg button {
+      border: none;
+      background: transparent;
+      color: var(--iso-ink-2);
+      font-family: var(--iso-font);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .iso-seg button.iso-seg-on {
+      background: var(--iso-surface);
+      color: var(--iso-ink);
+      box-shadow: 0 1px 2px rgba(26, 32, 44, 0.10);
+    }
+
+    /* Category List */
+    .iso-list {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--iso-line);
+      border-radius: var(--iso-r-card);
+      background: var(--iso-surface);
+      overflow: hidden;
+    }
+
+    .iso-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--iso-line);
+      transition: background-color 140ms ease;
+    }
+
+    .iso-row:last-child {
+      border-bottom: none;
+    }
+
+    .iso-row:hover {
+      background: var(--iso-surface-alt);
+    }
+
+    .iso-obj {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .iso-row-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .iso-row-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--iso-ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .iso-row-sub {
+      font-size: 11.5px;
+      color: var(--iso-ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .iso-row-size {
+      font-size: 12.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--iso-ink);
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    /* Review Screen Items */
+    .iso-review-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--iso-line);
+      transition: background-color 140ms ease;
+    }
+
+    .iso-review-card:last-child {
+      border-bottom: none;
+    }
+
+    .iso-review-card.iso-unchecked {
+      opacity: 0.62;
+    }
+
+    .iso-check-box {
+      width: 17px;
+      height: 17px;
+      margin-top: 2px;
+      border-radius: 4px;
+      border: 1.5px solid var(--iso-line-strong);
+      background: var(--iso-bg);
+      color: var(--iso-accent-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 140ms ease, border-color 140ms ease, transform 140ms var(--iso-ease-out);
+    }
+
+    .iso-check-box:active {
+      transform: scale(0.92);
+    }
+
+    .iso-check-box[aria-checked="true"] {
+      background: var(--iso-accent);
+      border-color: var(--iso-accent);
+    }
+
+    .iso-review-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+
+    .iso-path {
+      font-family: var(--iso-mono);
+      font-size: 11px;
+      color: var(--iso-ink-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 4px;
+    }
+
+    .iso-reason {
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--iso-ink-2);
+    }
+
+    .iso-meta-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .iso-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    .iso-badge-safe {
+      background: var(--iso-safe-bg);
+      color: var(--iso-safe);
+    }
+
+    .iso-badge-check {
+      background: var(--iso-check-bg);
+      color: var(--iso-check);
+    }
+
+    .iso-badge-keep {
+      background: var(--iso-keep-bg);
+      color: var(--iso-keep);
+    }
+
+    .iso-badge-error {
+      background: var(--iso-error-bg);
+      color: var(--iso-error);
+    }
+
+    .iso-conf {
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--iso-ink-3);
+    }
+
+    /* Cleaning Conveyor Scene */
+    .iso-scene-box {
+      background: var(--iso-surface);
+      border: 1px solid var(--iso-line);
+      border-radius: var(--iso-r-card);
+      padding: 16px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .iso-progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--iso-surface-alt);
+      border: 1px solid var(--iso-line);
+      overflow: hidden;
+    }
+
+    .iso-progress-fill {
+      height: 100%;
+      width: 64%;
+      background: var(--iso-accent);
+      border-radius: 3px;
+    }
+
+    .iso-progress-meta {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--iso-ink-2);
+    }
+
+    .iso-progress-meta strong {
+      color: var(--iso-ink);
+    }
+
+    /* Conveyor Animation (< 3s loop, GPU transform only, prefers-reduced-motion safe) */
+    @keyframes iso-belt-glide {
+      0% {
+        transform: translate(0px, 0px);
+        opacity: 0;
+      }
+      12% {
+        opacity: 1;
+      }
+      82% {
+        opacity: 1;
+      }
+      100% {
+        transform: translate(92px, 46px);
+        opacity: 0;
+      }
+    }
+
+    @keyframes iso-press-stroke {
+      0%, 100% {
+        transform: translateY(0px);
+      }
+      45% {
+        transform: translateY(7px);
+      }
+      65% {
+        transform: translateY(7px);
+      }
+    }
+
+    @keyframes iso-led-pulse {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.45;
+      }
+    }
+
+    .iso-anim-item-1 {
+      animation: iso-belt-glide 2.4s linear infinite;
+    }
+
+    .iso-anim-item-2 {
+      animation: iso-belt-glide 2.4s linear infinite -0.8s;
+    }
+
+    .iso-anim-item-3 {
+      animation: iso-belt-glide 2.4s linear infinite -1.6s;
+    }
+
+    .iso-anim-press {
+      animation: iso-press-stroke 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    .iso-anim-led {
+      animation: iso-led-pulse 1.2s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .iso-anim-item-1,
+      .iso-anim-item-2,
+      .iso-anim-item-3,
+      .iso-anim-press,
+      .iso-anim-led {
+        animation: none;
+        opacity: 1;
+        transform: none;
+      }
+      .iso-anim-item-2 {
+        transform: translate(44px, 22px);
+      }
+      .iso-anim-item-3 {
+        opacity: 0;
+      }
+    }
+
+    /* Done / Empty / Error Vignette Card */
+    .iso-vignette-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px 18px;
+      background: var(--iso-surface);
+      border: 1px solid var(--iso-line);
+      border-radius: var(--iso-r-card);
+      gap: 12px;
+    }
+
+    .iso-vignette-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--iso-ink);
+    }
+
+    .iso-vignette-sub {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--iso-ink-2);
+      max-width: 310px;
+    }
+
+    .iso-stat-strip {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .iso-stat-cell {
+      padding: 9px 8px;
+      border-radius: 8px;
+      background: var(--iso-bg);
+      border: 1px solid var(--iso-line);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .iso-stat-val {
+      font-size: 13.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--iso-ink);
+    }
+
+    .iso-stat-lbl {
+      font-size: 10.5px;
+      color: var(--iso-ink-3);
+    }
+
+    /* Footer Action Bar */
+    .iso-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--iso-line);
+      background: var(--iso-surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .iso-footer-meta {
+      font-size: 11.5px;
+      color: var(--iso-ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .iso-btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 16px;
+      border-radius: var(--iso-r-btn);
+      border: 1px solid var(--iso-accent-right);
+      background: var(--iso-accent);
+      color: var(--iso-accent-ink);
+      font-family: var(--iso-font);
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--iso-shadow-btn);
+      cursor: pointer;
+      transition: transform 150ms var(--iso-ease-out), filter 150ms ease;
+    }
+
+    .iso-btn-primary:hover {
+      filter: brightness(1.05);
+    }
+
+    .iso-btn-primary:active {
+      transform: scale(0.97);
+    }
+
+    .iso-btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: var(--iso-r-btn);
+      border: 1px solid var(--iso-line-strong);
+      background: var(--iso-bg);
+      color: var(--iso-ink);
+      font-family: var(--iso-font);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 140ms ease, transform 150ms var(--iso-ease-out);
+    }
+
+    .iso-btn-secondary:hover {
+      background: var(--iso-surface-alt);
+    }
+
+    .iso-btn-secondary:active {
+      transform: scale(0.97);
+    }
+
+    .iso-error-detail {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--iso-error-bg);
+      border: 1px solid var(--iso-error);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--iso-ink);
+    }
+
+    .iso-error-detail code {
+      display: block;
+      font-family: var(--iso-mono);
+      font-size: 10.5px;
+      color: var(--iso-error);
+      margin-bottom: 3px;
+    }
+
+    /* Shared SVG Stroke Rule */
+    .iso-svg {
+      display: block;
+      overflow: visible;
+    }
+    .iso-svg path,
+    .iso-svg polygon,
+    .iso-svg polyline,
+    .iso-svg rect,
+    .iso-svg line,
+    .iso-svg circle,
+    .iso-svg ellipse {
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+  </style>
+</head>
+<body>
+  <header class="iso-board-bar">
+    <div class="iso-board-brand">
+      <h1>Mevore · Direction F · Isometric</h1>
+      <span>452 × 740 Windows tray flyout · True 2:1 isometric · Original hand-written inline SVGs</span>
+    </div>
+    <div class="iso-board-actions">
+      <button type="button" class="iso-theme-btn" id="isoThemeToggle" aria-label="Toggle light and dark theme">
+        <span id="isoThemeLabel">Switch to Dark</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="iso-board-canvas">
+    <div class="iso-board-section-label">Core Flow — 452 × 740 Screens</div>
+    <div class="iso-board-grid">
+
+      <!-- =================================================================
+           SCREEN (A): SCAN OVERVIEW
+           ================================================================= -->
+      <div class="iso-slot">
+        <div class="iso-slot-caption">
+          <span>(a) Scan Overview</span>
+          <code>452 × 740</code>
+        </div>
+        <section class="iso-frame" id="screen-overview" aria-label="Scan overview">
+          <div class="iso-header">
+            <div class="iso-header-left">
+              <!-- Small isometric brand block -->
+              <svg class="iso-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="12,3 20,7 12,11 4,7" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="4,7 12,11 12,20 4,16" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="12,11 20,7 20,16 12,20" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+              </svg>
+              <span class="iso-wordmark">Mevore</span>
+              <span class="iso-drive-pill">C: · 476 GB</span>
+            </div>
+            <div class="iso-header-tools">
+              <button type="button" class="iso-icon-btn" aria-label="Rescan drive" title="Rescan">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" /><polyline points="21 3 21 9 15 9" />
+                </svg>
+              </button>
+              <button type="button" class="iso-icon-btn" aria-label="Settings" title="Settings">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="iso-body">
+            <!-- HERO DRIVE UNIT (True 2:1 isometric storage block replacing ring gauge) -->
+            <div class="iso-hero-band">
+              <svg class="iso-svg" width="160" height="122" viewBox="0 0 160 122" role="img" aria-label="Isometric storage block showing 342 GB used, 18.4 GB reclaimable, and 115.6 GB free">
+                <!-- Ground shadow -->
+                <polygon points="80,118 144,86 80,54 16,86" fill="var(--iso-ground-shadow)" />
+                <!-- Base chassis pedestal -->
+                <polygon points="80,108 136,80 136,86 80,114" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="24,80 80,108 80,114 24,86" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Lower Stratum: Active System & Apps (342 GB) -->
+                <polygon points="24,48 80,76 80,108 24,80" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="80,76 136,48 136,80 80,108" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="80,20 136,48 80,76 24,48" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Subtle horizontal drive bay slot on front-left -->
+                <line x1="34" y1="68" x2="66" y2="84" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <circle cx="72" cy="87" r="2.2" fill="var(--iso-safe)" stroke="var(--iso-stroke)" stroke-width="1" />
+
+                <!-- Middle Stratum: Reclaimable Clutter (18.4 GB, lifted vermilion slab) -->
+                <polygon points="24,34 80,62 80,76 24,48" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="80,62 136,34 136,48 80,76" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="80,6 136,34 80,62 24,34" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+
+                <!-- Upper Free-Space Wireframe Chamber (115.6 GB headroom) -->
+                <polygon points="80,-4 136,24 80,52 24,24" fill="none" stroke="var(--iso-ink-3)" stroke-width="1.2" stroke-dasharray="3 3" transform="translate(0, 6)" />
+                <line x1="24" y1="30" x2="24" y2="34" stroke="var(--iso-ink-3)" stroke-width="1.2" />
+                <line x1="80" y1="58" x2="80" y2="62" stroke="var(--iso-ink-3)" stroke-width="1.2" />
+                <line x1="136" y1="30" x2="136" y2="34" stroke="var(--iso-ink-3)" stroke-width="1.2" />
+              </svg>
+
+              <div class="iso-hero-copy">
+                <span class="iso-eyebrow">C: Drive Volume</span>
+                <div class="iso-hero-figure">18.4<em>GB</em></div>
+                <p class="iso-hero-note">
+                  Clutter mapped across 6 zones. Everything moves to Recycle Bin after you confirm.
+                </p>
+                <div class="iso-legend">
+                  <span><i class="iso-legend-dot" style="background: var(--iso-face-right);"></i>342 GB used</span>
+                  <span><i class="iso-legend-dot" style="background: var(--iso-accent);"></i>18.4 GB junk</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section Head + Scope Switcher -->
+            <div class="iso-section-head">
+              <span class="iso-section-title">Scanned zones · 6</span>
+              <div class="iso-seg" role="group" aria-label="Cleanup scope">
+                <button type="button">Safe</button>
+                <button type="button" class="iso-seg-on">Standard</button>
+                <button type="button">Deep</button>
+              </div>
+            </div>
+
+            <!-- 6 Category Objects (each unique 2:1 isometric SVG) -->
+            <div class="iso-list">
+              <!-- 1. node_modules: Stacked crate of nested boxes -->
+              <div class="iso-row">
+                <div class="iso-obj">
+                  <svg class="iso-svg" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+                    <!-- Outer crate -->
+                    <polygon points="20,11 34,18 20,25 6,18" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="6,18 20,25 20,35 6,28" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="20,25 34,18 34,28 20,35" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Nested sub-box peeking from top -->
+                    <polygon points="20,4 28,8 20,12 12,8" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="12,8 20,12 20,19 12,15" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="20,12 28,8 28,15 20,19" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  </svg>
+                </div>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">node_modules</span>
+                  <span class="iso-row-sub">4 idle project trees · rebuilt via npm</span>
+                </div>
+                <span class="iso-row-size">6.4 GB</span>
+              </div>
+
+              <!-- 2. Package caches: Shelf of parcels -->
+              <div class="iso-row">
+                <div class="iso-obj">
+                  <svg class="iso-svg" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+                    <!-- Bottom shelf plank -->
+                    <polygon points="20,21 35,28 20,36 5,28" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Left parcel -->
+                    <polygon points="14,13 21,16.5 14,20 7,16.5" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="7,16.5 14,20 14,27 7,23.5" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="14,20 21,16.5 21,23.5 14,27" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Right parcel (accented) -->
+                    <polygon points="25,16 32,19.5 25,23 18,19.5" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="18,19.5 25,23 25,30 18,26.5" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="25,23 32,19.5 32,26.5 25,30" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  </svg>
+                </div>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">Package caches</span>
+                  <span class="iso-row-sub">npm, pnpm &amp; yarn tarballs</span>
+                </div>
+                <span class="iso-row-size">4.1 GB</span>
+              </div>
+
+              <!-- 3. Windows.old: Archive cabinet -->
+              <div class="iso-row">
+                <div class="iso-obj">
+                  <svg class="iso-svg" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+                    <!-- Tall filing cabinet -->
+                    <polygon points="20,4 32,10 20,16 8,10" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="8,10 20,16 20,36 8,30" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="20,16 32,10 32,30 20,36" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Drawer divider & handles -->
+                    <line x1="8" y1="20" x2="20" y2="26" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <line x1="12" y1="16" x2="16" y2="18" stroke="var(--iso-accent)" stroke-width="2" />
+                    <line x1="12" y1="26" x2="16" y2="28" stroke="var(--iso-accent)" stroke-width="2" />
+                  </svg>
+                </div>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">Windows.old</span>
+                  <span class="iso-row-sub">Previous OS image · 28d old</span>
+                </div>
+                <span class="iso-row-size">5.2 GB</span>
+              </div>
+
+              <!-- 4. Crash dumps: Cracked tile + debris shard -->
+              <div class="iso-row">
+                <div class="iso-obj">
+                  <svg class="iso-svg" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+                    <!-- Left fractured slab -->
+                    <polygon points="18,12 24,15 16,24 6,19" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="6,19 16,24 16,29 6,24" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Right separated shard -->
+                    <polygon points="27,16 35,20 23,28 19,25" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="19,25 23,28 23,33 19,30" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="23,28 35,20 35,25 23,33" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  </svg>
+                </div>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">Crash dumps</span>
+                  <span class="iso-row-sub">WER reports &amp; minidumps</span>
+                </div>
+                <span class="iso-row-size">1.1 GB</span>
+              </div>
+
+              <!-- 5. Temp files: Loose fanned papers -->
+              <div class="iso-row">
+                <div class="iso-obj">
+                  <svg class="iso-svg" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+                    <!-- Bottom sheet -->
+                    <polygon points="20,18 34,25 20,32 6,25" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Middle sheet -->
+                    <polygon points="20,13 34,20 20,27 6,20" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Top sheet -->
+                    <polygon points="20,8 34,15 20,22 6,15" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <line x1="15" y1="14" x2="23" y2="18" stroke="var(--iso-accent)" stroke-width="1.5" />
+                  </svg>
+                </div>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">Temp files</span>
+                  <span class="iso-row-sub">%LOCALAPPDATA%\Temp staging</span>
+                </div>
+                <span class="iso-row-size">920 MB</span>
+              </div>
+
+              <!-- 6. Recycle Bin: Tapered isometric bin -->
+              <div class="iso-row">
+                <div class="iso-obj">
+                  <svg class="iso-svg" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+                    <!-- Bin body -->
+                    <polygon points="10,13 20,18 18,34 11,30" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <polygon points="20,18 30,13 29,30 18,34" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Open top rim -->
+                    <polygon points="20,8 30,13 20,18 10,13" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                    <!-- Scrap sticking out -->
+                    <polygon points="17,11 23,8 25,13 19,15" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  </svg>
+                </div>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">Recycle Bin</span>
+                  <span class="iso-row-sub">19 deleted items waiting</span>
+                </div>
+                <span class="iso-row-size">680 MB</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="iso-footer">
+            <span class="iso-footer-meta">Dry-run off · Recycle Bin default</span>
+            <button type="button" class="iso-btn-primary">Review 6 zones</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- =================================================================
+           SCREEN (B): REVIEW STEP (AI VERDICTS + CONFIDENCE + SELECT/CONFIRM)
+           ================================================================= -->
+      <div class="iso-slot">
+        <div class="iso-slot-caption">
+          <span>(b) Review &amp; Confirm</span>
+          <code>452 × 740</code>
+        </div>
+        <section class="iso-frame" id="screen-review" aria-label="Review candidates">
+          <div class="iso-header">
+            <div class="iso-header-left">
+              <button type="button" class="iso-icon-btn" aria-label="Back to overview">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+              <span class="iso-wordmark">Review candidates</span>
+            </div>
+            <span class="iso-drive-pill">AI · metadata only</span>
+          </div>
+
+          <div class="iso-body">
+            <div class="iso-section-head">
+              <span class="iso-section-title">4 items evaluated</span>
+              <span class="iso-conf" id="isoReviewCount">3 selected · 6.1 GB</span>
+            </div>
+
+            <div class="iso-list" id="isoReviewList">
+              <!-- Item 1: Safe -->
+              <div class="iso-review-card" data-size-gb="1.8">
+                <button type="button" class="iso-check-box" role="checkbox" aria-checked="true" aria-label="Select node_modules">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12" /></svg>
+                </button>
+                <div class="iso-row-main">
+                  <div class="iso-review-top">
+                    <span class="iso-row-title">app\node_modules</span>
+                    <span class="iso-row-size">1.8 GB</span>
+                  </div>
+                  <div class="iso-path">C:\Users\me\dev\app\node_modules</div>
+                  <p class="iso-reason">Untouched for 94 days; clean git tree, recreates with npm ci.</p>
+                  <div class="iso-meta-strip">
+                    <span class="iso-badge iso-badge-safe">Safe</span>
+                    <span class="iso-conf">97% confidence</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 2: Safe -->
+              <div class="iso-review-card" data-size-gb="2.4">
+                <button type="button" class="iso-check-box" role="checkbox" aria-checked="true" aria-label="Select pnpm store">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12" /></svg>
+                </button>
+                <div class="iso-row-main">
+                  <div class="iso-review-top">
+                    <span class="iso-row-title">pnpm content store</span>
+                    <span class="iso-row-size">2.4 GB</span>
+                  </div>
+                  <div class="iso-path">C:\Users\me\AppData\Local\pnpm\store\v3</div>
+                  <p class="iso-reason">Cached package tarballs; downloads again automatically on install.</p>
+                  <div class="iso-meta-strip">
+                    <span class="iso-badge iso-badge-safe">Safe</span>
+                    <span class="iso-conf">95% confidence</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 3: Check -->
+              <div class="iso-review-card" data-size-gb="1.9">
+                <button type="button" class="iso-check-box" role="checkbox" aria-checked="true" aria-label="Select Windows.old">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12" /></svg>
+                </button>
+                <div class="iso-row-main">
+                  <div class="iso-review-top">
+                    <span class="iso-row-title">Windows.old archive</span>
+                    <span class="iso-row-size">1.9 GB</span>
+                  </div>
+                  <div class="iso-path">C:\Windows.old</div>
+                  <p class="iso-reason">Rollback snapshot from last feature update; keep if you may downgrade.</p>
+                  <div class="iso-meta-strip">
+                    <span class="iso-badge iso-badge-check">Check</span>
+                    <span class="iso-conf">78% confidence</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 4: Keep -->
+              <div class="iso-review-card iso-unchecked" data-size-gb="3.1">
+                <button type="button" class="iso-check-box" role="checkbox" aria-checked="false" aria-label="Select sdk-2025.iso">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="opacity:0;"><polyline points="20 6 9 17 4 12" /></svg>
+                </button>
+                <div class="iso-row-main">
+                  <div class="iso-review-top">
+                    <span class="iso-row-title">win-sdk-2025.iso</span>
+                    <span class="iso-row-size">3.1 GB</span>
+                  </div>
+                  <div class="iso-path">C:\Users\me\Downloads\win-sdk-2025.iso</div>
+                  <p class="iso-reason">Opened 11 days ago; may still be mounted or needed offline.</p>
+                  <div class="iso-meta-strip">
+                    <span class="iso-badge iso-badge-keep">Keep</span>
+                    <span class="iso-conf">31% confidence</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="iso-footer">
+            <button type="button" class="iso-btn-secondary">Back</button>
+            <button type="button" class="iso-btn-primary" id="isoConfirmBtn">Move 3 items · 6.1 GB</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- =================================================================
+           SCREEN (C): CLEANING IN PROGRESS (CONVEYOR -> COMPACTOR ANIMATION)
+           ================================================================= -->
+      <div class="iso-slot">
+        <div class="iso-slot-caption">
+          <span>(c) Cleaning in Progress</span>
+          <code>452 × 740</code>
+        </div>
+        <section class="iso-frame" id="screen-cleaning" aria-label="Cleaning in progress">
+          <div class="iso-header">
+            <div class="iso-header-left">
+              <span class="iso-wordmark">Cleaning C:</span>
+              <span class="iso-drive-pill">Recycle Bin</span>
+            </div>
+            <span class="iso-conf">4 / 6 zones</span>
+          </div>
+
+          <div class="iso-body">
+            <!-- ORIGINAL 2:1 ISOMETRIC CONVEYOR -> VERTICAL PRESS COMPACTOR -->
+            <div class="iso-scene-box">
+              <svg class="iso-svg" width="348" height="180" viewBox="0 0 348 180" role="img" aria-label="Isometric conveyor belt carrying storage crates into a vertical press compactor">
+                <!-- Ground shadow -->
+                <polygon points="174,166 306,100 186,40 54,106" fill="var(--iso-ground-shadow)" />
+
+                <!-- Conveyor Bed (angled along true 2:1 vector +2, +1) -->
+                <!-- Support legs -->
+                <polygon points="56,74 64,78 64,98 56,94" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="118,105 126,109 126,129 118,125" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Belt top track -->
+                <polygon points="48,58 178,123 206,109 76,44" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Belt left rail -->
+                <polygon points="48,58 178,123 178,133 48,68" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Roller studs along left rail -->
+                <circle cx="66" cy="72" r="2.2" fill="var(--iso-ink-2)" />
+                <circle cx="94" cy="86" r="2.2" fill="var(--iso-ink-2)" />
+                <circle cx="122" cy="100" r="2.2" fill="var(--iso-ink-2)" />
+                <circle cx="150" cy="114" r="2.2" fill="var(--iso-ink-2)" />
+
+                <!-- Animated items gliding along the exact 2:1 belt vector -->
+                <g class="iso-anim-item-1">
+                  <!-- Small crate -->
+                  <polygon points="78,46 92,53 78,60 64,53" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  <polygon points="64,53 78,60 78,72 64,65" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  <polygon points="78,60 92,53 92,65 78,72" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                </g>
+                <g class="iso-anim-item-2">
+                  <!-- Small parcel -->
+                  <polygon points="78,48 90,54 78,60 66,54" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  <polygon points="66,54 78,60 78,70 66,64" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  <polygon points="78,60 90,54 90,64 78,70" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                </g>
+                <g class="iso-anim-item-3">
+                  <!-- Paper stack -->
+                  <polygon points="78,51 90,57 78,63 66,57" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  <polygon points="66,57 78,63 78,69 66,63" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  <polygon points="78,63 90,57 90,63 78,69" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                </g>
+
+                <!-- Vertical Press Compactor Housing -->
+                <!-- Back-right wall -->
+                <polygon points="228,36 292,68 292,132 228,100" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Compactor intake recess -->
+                <polygon points="178,102 228,127 228,154 178,129" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Reciprocating press head inside housing -->
+                <g class="iso-anim-press">
+                  <polygon points="184,84 228,106 228,118 184,96" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                  <polygon points="228,106 254,93 254,105 228,118" fill="var(--iso-accent-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                </g>
+                <!-- Compactor front-left frame -->
+                <polygon points="168,66 232,98 232,162 168,130 168,116 218,141 218,112 168,87" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Compactor right side wall -->
+                <polygon points="232,98 292,68 292,132 232,162" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Compactor top cap -->
+                <polygon points="228,36 292,68 232,98 168,66" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Status beacon on top cap -->
+                <circle class="iso-anim-led" cx="232" cy="68" r="5" fill="var(--iso-accent)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+              </svg>
+
+              <div class="iso-progress-track" role="progressbar" aria-valuenow="64" aria-valuemin="0" aria-valuemax="100">
+                <div class="iso-progress-fill"></div>
+              </div>
+              <div class="iso-progress-meta">
+                <strong>9.4 GB moved so far</strong>
+                <span>64% · ~4s left</span>
+              </div>
+            </div>
+
+            <div class="iso-section-head">
+              <span class="iso-section-title">Live queue</span>
+              <span class="iso-conf">Journaled to JSONL</span>
+            </div>
+
+            <div class="iso-list">
+              <div class="iso-row">
+                <span class="iso-badge iso-badge-safe">Done</span>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">pnpm content store</span>
+                  <span class="iso-row-sub">C:\Users\me\AppData\Local\pnpm\store\v3</span>
+                </div>
+                <span class="iso-row-size">2.4 GB</span>
+              </div>
+              <div class="iso-row">
+                <span class="iso-badge iso-badge-check">Moving</span>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">app\node_modules</span>
+                  <span class="iso-row-sub">C:\Users\me\dev\app\node_modules</span>
+                </div>
+                <span class="iso-row-size">1.8 GB</span>
+              </div>
+              <div class="iso-row">
+                <span class="iso-badge iso-badge-keep">Queued</span>
+                <div class="iso-row-main">
+                  <span class="iso-row-title">Windows.old archive</span>
+                  <span class="iso-row-sub">C:\Windows.old</span>
+                </div>
+                <span class="iso-row-size">5.2 GB</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="iso-footer">
+            <span class="iso-footer-meta">Safe to restore from Recycle Bin</span>
+            <button type="button" class="iso-btn-secondary">Cancel remaining</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- =================================================================
+           SCREEN (D): DONE / SUMMARY
+           ================================================================= -->
+      <div class="iso-slot">
+        <div class="iso-slot-caption">
+          <span>(d) Done / Summary</span>
+          <code>452 × 740</code>
+        </div>
+        <section class="iso-frame" id="screen-done" aria-label="Cleanup summary">
+          <div class="iso-header">
+            <div class="iso-header-left">
+              <span class="iso-wordmark">Cleanup complete</span>
+            </div>
+            <span class="iso-drive-pill">C: · 129.8 GB free</span>
+          </div>
+
+          <div class="iso-body">
+            <div class="iso-vignette-stage">
+              <!-- Clean drive block with checkmark flag -->
+              <svg class="iso-svg" width="152" height="118" viewBox="0 0 152 118" role="img" aria-label="Clean isometric drive block with reclaimed space badge">
+                <polygon points="76,112 134,83 76,54 18,83" fill="var(--iso-ground-shadow)" />
+                <!-- Clean gleaming drive slab -->
+                <polygon points="76,40 128,66 76,92 24,66" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="24,66 76,92 76,108 24,82" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="76,92 128,66 128,82 76,108" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Raised green verification plinth -->
+                <polygon points="76,20 102,33 76,46 50,33" fill="var(--iso-safe-bg)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="50,33 76,46 76,60 50,47" fill="var(--iso-safe)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="76,46 102,33 102,47 76,60" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Crisp geometric check on top -->
+                <polyline points="68,33 74,37 85,29" fill="none" stroke="var(--iso-safe)" stroke-width="2.4" />
+              </svg>
+
+              <div class="iso-vignette-title">14.2 GB reclaimed</div>
+              <p class="iso-vignette-sub">
+                Moved 4 confirmed zones to the Windows Recycle Bin. Your personal folders and active repos were not touched.
+              </p>
+
+              <div class="iso-stat-strip">
+                <div class="iso-stat-cell">
+                  <span class="iso-stat-val">4 zones</span>
+                  <span class="iso-stat-lbl">Recycled</span>
+                </div>
+                <div class="iso-stat-cell">
+                  <span class="iso-stat-val">0 errors</span>
+                  <span class="iso-stat-lbl">All verified</span>
+                </div>
+                <div class="iso-stat-cell">
+                  <span class="iso-stat-val">129.8 GB</span>
+                  <span class="iso-stat-lbl">Free on C:</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="iso-list">
+              <div class="iso-row">
+                <div class="iso-row-main">
+                  <span class="iso-row-title">Audit journal updated</span>
+                  <span class="iso-row-sub">%LOCALAPPDATA%\Mevore\logs\deletion-journal.jsonl</span>
+                </div>
+                <button type="button" class="iso-btn-secondary">Open</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="iso-footer">
+            <button type="button" class="iso-btn-secondary">Undo last batch</button>
+            <button type="button" class="iso-btn-primary">Done</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- =================================================================
+         SUPPORTING STATES: EMPTY ("ALL CLEAN") & ERROR STATE
+         ================================================================= -->
+    <div class="iso-board-section-label">System States — Empty &amp; Error Vignettes (452 × 740)</div>
+    <div class="iso-board-grid">
+
+      <!-- EMPTY STATE: ALL CLEAN -->
+      <div class="iso-slot">
+        <div class="iso-slot-caption">
+          <span>Empty State — All Clean</span>
+          <code>452 × 740</code>
+        </div>
+        <section class="iso-frame" id="screen-empty" aria-label="All clean empty state">
+          <div class="iso-header">
+            <div class="iso-header-left">
+              <span class="iso-wordmark">Mevore</span>
+              <span class="iso-drive-pill">C: · 129.8 GB free</span>
+            </div>
+          </div>
+
+          <div class="iso-body">
+            <div class="iso-vignette-stage">
+              <svg class="iso-svg" width="160" height="122" viewBox="0 0 160 122" role="img" aria-label="Empty isometric drive pedestal with clean open bay">
+                <polygon points="80,116 138,87 80,58 22,87" fill="var(--iso-ground-shadow)" />
+                <!-- Open empty tray pedestal -->
+                <polygon points="80,46 132,72 80,98 28,72" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="28,72 80,98 80,110 28,84" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="80,98 132,72 132,84 80,110" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Recessed clean inner grid -->
+                <polygon points="80,56 116,74 80,92 44,74" fill="var(--iso-surface-alt)" stroke="var(--iso-stroke)" stroke-width="1.2" />
+                <!-- Floating geometric diamond star -->
+                <polygon points="80,18 85,28 95,33 85,38 80,48 75,38 65,33 75,28" fill="var(--iso-accent-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+              </svg>
+
+              <div class="iso-vignette-title">All clean on C:</div>
+              <p class="iso-vignette-sub">
+                No stale caches, old build trees, or crash dumps found above 10 MB. Run a fresh scan anytime or switch to another drive.
+              </p>
+              <button type="button" class="iso-btn-secondary">Scan D: volume</button>
+            </div>
+          </div>
+
+          <div class="iso-footer">
+            <span class="iso-footer-meta">Last checked just now</span>
+            <button type="button" class="iso-btn-primary">Scan again</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ERROR STATE: ACCESS BLOCKED -->
+      <div class="iso-slot">
+        <div class="iso-slot-caption">
+          <span>Error State — Access Blocked</span>
+          <code>452 × 740</code>
+        </div>
+        <section class="iso-frame" id="screen-error" aria-label="Error state">
+          <div class="iso-header">
+            <div class="iso-header-left">
+              <span class="iso-wordmark">Mevore</span>
+              <span class="iso-drive-pill">C: · Scan paused</span>
+            </div>
+          </div>
+
+          <div class="iso-body">
+            <div class="iso-vignette-stage">
+              <svg class="iso-svg" width="160" height="122" viewBox="0 0 160 122" role="img" aria-label="Isometric drive block with a red warning barrier gate">
+                <polygon points="80,116 138,87 80,58 22,87" fill="var(--iso-ground-shadow)" />
+                <!-- Locked drive block -->
+                <polygon points="80,44 130,69 80,94 30,69" fill="var(--iso-face-top)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="30,69 80,94 80,110 30,85" fill="var(--iso-face-left)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="80,94 130,69 130,85 80,110" fill="var(--iso-face-right)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Tilted barrier gate post -->
+                <polygon points="48,54 54,57 54,77 48,74" fill="var(--iso-face-deep)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <polygon points="52,58 106,31 106,39 52,66" fill="var(--iso-error)" stroke="var(--iso-stroke)" stroke-width="1.5" />
+                <!-- Isometric warning triangle -->
+                <polygon points="104,52 118,74 90,74" fill="var(--iso-error-bg)" stroke="var(--iso-error)" stroke-width="1.8" />
+                <line x1="104" y1="60" x2="104" y2="66" stroke="var(--iso-error)" stroke-width="2" />
+                <circle cx="104" cy="70" r="1.2" fill="var(--iso-error)" />
+              </svg>
+
+              <div class="iso-vignette-title">Couldn't read 1 system folder</div>
+              <p class="iso-vignette-sub">
+                Windows denied read access to the Update download cache. Continue with user-level folders or retry with elevation.
+              </p>
+
+              <div class="iso-error-detail">
+                <code>C:\Windows\SoftwareDistribution\Download</code>
+                Access denied (EACCES) — elevation required to inspect or clear this path.
+              </div>
+            </div>
+          </div>
+
+          <div class="iso-footer">
+            <button type="button" class="iso-btn-secondary">Skip protected</button>
+            <button type="button" class="iso-btn-primary">Retry scan</button>
+          </div>
+        </section>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btn = document.getElementById('isoThemeToggle');
+      const label = document.getElementById('isoThemeLabel');
+
+      function applyTheme(next) {
+        root.setAttribute('data-iso-theme', next);
+        label.textContent = next === 'dark' ? 'Switch to Light' : 'Switch to Dark';
+      }
+
+      // Support ?theme=dark for deterministic screenshot capture
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('theme') === 'dark') {
+        applyTheme('dark');
+      }
+
+      btn.addEventListener('click', () => {
+        const current = root.getAttribute('data-iso-theme') === 'dark' ? 'dark' : 'light';
+        applyTheme(current === 'dark' ? 'light' : 'dark');
+      });
+
+      // Interactive Review screen selection counter
+      const list = document.getElementById('isoReviewList');
+      const countEl = document.getElementById('isoReviewCount');
+      const confirmBtn = document.getElementById('isoConfirmBtn');
+
+      function updateReviewSummary() {
+        const cards = Array.from(list.querySelectorAll('.iso-review-card'));
+        let count = 0;
+        let totalGb = 0;
+        for (const card of cards) {
+          const box = card.querySelector('.iso-check-box');
+          const checked = box.getAttribute('aria-checked') === 'true';
+          card.classList.toggle('iso-unchecked', !checked);
+          const svg = box.querySelector('svg');
+          if (svg) svg.style.opacity = checked ? '1' : '0';
+          if (checked) {
+            count += 1;
+            totalGb += Number(card.getAttribute('data-size-gb')) || 0;
+          }
+        }
+        countEl.textContent = `${count} selected · ${totalGb.toFixed(1)} GB`;
+        confirmBtn.textContent = count > 0
+          ? `Move ${count} ${count === 1 ? 'item' : 'items'} · ${totalGb.toFixed(1)} GB`
+          : 'Select items to clean';
+        confirmBtn.disabled = count === 0;
+        confirmBtn.style.opacity = count === 0 ? '0.5' : '1';
+      }
+
+      list.addEventListener('click', (e) => {
+        const box = e.target.closest('.iso-check-box');
+        if (!box) return;
+        const checked = box.getAttribute('aria-checked') === 'true';
+        box.setAttribute('aria-checked', checked ? 'false' : 'true');
+        updateReviewSummary();
+      });
+    })();
+  </script>
+</body>
+</html>
