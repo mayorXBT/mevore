@@ -51,6 +51,38 @@ That last command rebuilds the desktop app and opens the Electron window, with a
 
 `npm run dev` starts the Vite UI at `http://localhost:5173` for frontend work. That path uses a preview adapter with mock data. It does not scan or delete your disk.
 
+## Running locally
+
+**Prerequisites.** [Node.js 22](https://nodejs.org/). The Electron app runs on Windows 10 or 11.
+
+**Install.** From the repository root:
+
+```bash
+npm ci
+```
+
+**Environment.** This repository has no `.env.example`. Nothing needs to be set before install, dev, build, or test.
+
+**Dev.**
+
+```bash
+npm run dev
+```
+
+That starts the Vite UI at `http://localhost:5173` with a preview adapter and mock data. To rebuild and open the Electron window:
+
+```bash
+npm run start --workspace=@mevore/desktop
+```
+
+**Build and test.**
+
+```bash
+npm run build
+npm run typecheck
+npm test
+```
+
 ## Usage
 
 The app opens in **dry-run** mode, with a banner that says so. A scan runs automatically and is read-only. Tick what you want to clear, or change the cleanup level (the default is Balanced). Press **Clean up** or `Ctrl+Backspace`, then confirm on the sheet.
